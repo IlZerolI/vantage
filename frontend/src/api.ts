@@ -1,0 +1,38 @@
+const BASE = "";
+
+async function parseError(res: Response): Promise<string> {
+  try {
+    const data = await res.json();
+    if (data && typeof data.detail === "string") return data.detail;
+    return JSON.stringify(data);
+  } catch {
+    return await res.text();
+  }
+}
+
+export async function createScan(domain: string, confirmed: boolean, githubUser?: string, options?: any) {
+  const body: any = { domain, confirmed, github_user: githubUser || null, options: options || null };
+  const res = await fetch(`${BASE}/api/scan`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function listScans() {
+  const res = await fetch(`${BASE}/api/scans`);
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function getScan(id: number) {
+  const res = await fetch(`${BASE}/api/scans/${id}`);
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export function exportUrl(id: number, format: "md" | "json" | "html") {
+  return `${BASE}/api/scans/${id}/export?format=${format}`;
+}

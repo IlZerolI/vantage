@@ -1,0 +1,12 @@
+backend/.venv/
+frontend/node_modules/
+backend/vantage.db
+backend/*.db
+.env
+.env.*
+__pycache__/
+*.pyc
+frontend/dist/
+*.log
+.DS_Store
+Thumbs.db
