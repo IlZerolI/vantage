@@ -35,9 +35,9 @@ def run_subdomain_scan(domain: str) -> dict:
     }
     import dns.resolver
     import httpx
-    for sub in sub_list[:40]:
+    for sub in sub_list[:10]:
         try:
-            cname_answers = dns.resolver.resolve(sub, "CNAME", lifetime=4)
+            cname_answers = dns.resolver.resolve(sub, "CNAME", lifetime=2)
             cname = str(cname_answers[0]).rstrip(".").lower()
         except Exception:
             continue
@@ -50,7 +50,7 @@ def run_subdomain_scan(domain: str) -> dict:
             continue
         svc, sig = matched
         try:
-            with httpx.Client(timeout=8, verify=False) as c:
+            with httpx.Client(timeout=5, verify=False) as c:
                 r = c.get(f"http://{sub}")
             body = r.text or ""
             if sig.lower() in body.lower() or r.status_code in (404,):

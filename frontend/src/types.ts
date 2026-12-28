@@ -26,6 +26,7 @@ export interface ScanResult {
   created_at: string;
   status: string;
   phase?: string;
+  error?: string;
   findings: Finding[];
   dns: Record<string, any>;
   subdomains: string[];

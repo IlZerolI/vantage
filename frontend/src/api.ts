@@ -1,13 +1,16 @@
 const BASE = "";
 
 async function parseError(res: Response): Promise<string> {
+  const text = await res.text();
+  let msg = text;
   try {
-    const data = await res.json();
-    if (data && typeof data.detail === "string") return data.detail;
-    return JSON.stringify(data);
+    const data = JSON.parse(text);
+    if (data && typeof data.detail === "string") msg = data.detail;
+    else msg = JSON.stringify(data);
   } catch {
-    return await res.text();
+    // keep raw text
   }
+  return `${res.status}: ${msg}`.trim();
 }
 
 export async function createScan(domain: string, confirmed: boolean, githubUser?: string, options?: any) {

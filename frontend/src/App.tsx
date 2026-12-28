@@ -60,7 +60,7 @@ export default function App() {
           pollRef.current = null;
           setLoading(false);
           if (r.status === "error") {
-            setError(r.phase || "Scan failed");
+            setError(r.error || r.phase || "Scan failed");
           } else {
             setScan(r);
             setSelected(null);
@@ -76,12 +76,14 @@ export default function App() {
   async function handleScan(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    const clean = domain.trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "").trim();
+    if (clean !== domain) setDomain(clean);
     if (!confirmed) { setError("You must confirm you own this domain."); return; }
     setLoading(true);
     setProgress("Queued");
     setScan(null);
     try {
-      const r = await createScan(domain, confirmed, githubUser, {
+      const r = await createScan(clean || domain, confirmed, githubUser, {
         deep_port_scan: deepPort,
         phases,
         github_user: githubUser || undefined,

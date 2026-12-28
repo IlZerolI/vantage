@@ -1,4 +1,5 @@
 import json
+import traceback
 from datetime import datetime
 
 from fastapi import FastAPI, HTTPException, Depends, BackgroundTasks
@@ -63,11 +64,13 @@ def _execute_scan(scan_id: int, domain: str, confirmed: bool, github_user, optio
         row.result_json = result.model_dump_json()
         db.commit()
     except ValueError as e:
+        traceback.print_exc()
         row.status = "error"
         row.phase = f"Error: {e}"
         row.result_json = json.dumps({"error": str(e), "domain": domain, "findings": []})
         db.commit()
     except Exception as e:
+        traceback.print_exc()
         row.status = "error"
         row.phase = f"Error: {e}"
         row.result_json = json.dumps({"error": str(e), "domain": domain, "findings": []})
