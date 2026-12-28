@@ -7,9 +7,11 @@ import httpx
 from .utils import sleep
 
 SENSITIVE_FILES = [
-    ".env", ".git/HEAD", ".DS_Store", "backup.zip", "config.php.bak",
+    ".env", ".git/HEAD", ".git/config", ".DS_Store", "backup.zip", "config.php.bak",
     "wp-config.php.bak", "web.config", ".htaccess", "composer.json",
     "package.json", "config.yml", "settings.py", "database.sql",
+    "backup.tar.gz", "site.bak", "index.php.bak", "dump.sql", ".env.local",
+    ".env.production", "config.bak", "old.zip",
 ]
 
 WEAK_HEADER_RULES = {
@@ -107,29 +109,48 @@ def run_webconfig_scan(domain: str) -> dict:
             result["findings"] = findings
             return result
 
-        # Cookie flags.
+        # Cookie flags summary.
+        cookie_count = len(cookies_raw)
+        missing_secure = 0
+        missing_httponly = 0
+        missing_samesite = 0
+        samesite_values = set()
         for cookie in cookies_raw:
             low = cookie.lower()
-            name = cookie.split("=", 1)[0].strip() if "=" in cookie else cookie.strip()
-            missing = []
             if "secure" not in low:
-                missing.append("Secure")
+                missing_secure += 1
             if "httponly" not in low:
-                missing.append("HttpOnly")
+                missing_httponly += 1
             if "samesite" not in low:
-                missing.append("SameSite")
-            if missing:
-                findings.append({
-                    "id": f"cookie-flags-{name}",
-                    "title": f"Cookie '{name}' missing flags: {', '.join(missing)}",
-                    "severity": "medium",
-                    "category": "WebConfig",
-                    "detail": f"Set-Cookie: {cookie[:200]}",
-                    "fix": "Set Secure, HttpOnly and SameSite on all session cookies.",
-                    "phase": "Web configuration",
-                    "owasp": "A05:2021 Security Misconfiguration",
-                    "url": base,
-                })
+                missing_samesite += 1
+            else:
+                for val in ("samesite=strict", "samesite=lax", "samesite=none"):
+                    if val in low:
+                        samesite_values.add(val.split("=")[1])
+        if cookie_count > 0:
+            findings.append({
+                "id": "cookie-summary",
+                "title": f"Cookies: {cookie_count} set",
+                "severity": "info",
+                "category": "WebConfig",
+                "detail": "SameSite values: " + (", ".join(sorted(samesite_values)) if samesite_values else "none") + ".",
+                "fix": "Review cookie flags and scope.",
+                "phase": "Web configuration",
+                "owasp": "A05:2021 Security Misconfiguration",
+                "url": base,
+            })
+        if missing_secure or missing_httponly or missing_samesite:
+            findings.append({
+                "id": "cookie-flags-summary",
+                "title": "Some cookies are missing security flags",
+                "severity": "medium",
+                "category": "WebConfig",
+                "detail": f"Of {cookie_count} cookies: {missing_secure} missing Secure, {missing_httponly} missing HttpOnly, {missing_samesite} missing SameSite.",
+                "fix": "Set Secure, HttpOnly and SameSite on all session cookies.",
+                "phase": "Web configuration",
+                "owasp": "A05:2021 Security Misconfiguration",
+                "url": base,
+            })
 
         # Weak header values.
         for h, rule in WEAK_HEADER_RULES.items():
@@ -290,6 +311,48 @@ def run_webconfig_scan(domain: str) -> dict:
             })
         sleep(0.2)
     result["cves"] = cves_found
+
+    # Security headers grade.
+    key_headers = ["strict-transport-security", "content-security-policy", "x-frame-options",
+                   "x-content-type-options", "referrer-policy", "permissions-policy"]
+    present = sum(1 for h in key_headers if h in headers)
+    score = int(round((present / len(key_headers)) * 100))
+    if score >= 90:
+        grade = "A"
+    elif score >= 75:
+        grade = "B"
+    elif score >= 60:
+        grade = "C"
+    elif score >= 40:
+        grade = "D"
+    else:
+        grade = "F"
+    findings.append({
+        "id": "headers-grade",
+        "title": f"Security headers grade: {grade}",
+        "severity": "info",
+        "category": "WebConfig",
+        "detail": f"{present} of {len(key_headers)} key security headers present ({score}%).",
+        "fix": "Add the missing security headers to improve the grade.",
+        "phase": "Web configuration",
+        "owasp": "A05:2021 Security Misconfiguration",
+        "url": base if base else None,
+    })
+
+    # Quick wins grouping.
+    quick = [f["title"] for f in findings if f.get("severity") in ("low", "medium") and "header" in f.get("title", "").lower()][:5]
+    if quick:
+        findings.append({
+            "id": "quick-wins",
+            "title": "Quick wins",
+            "severity": "info",
+            "category": "WebConfig",
+            "detail": "Easy fixes: " + "; ".join(quick),
+            "fix": "Apply these small changes first for fast improvement.",
+            "phase": "Web configuration",
+            "owasp": "A05:2021 Security Misconfiguration",
+            "url": base if base else None,
+        })
 
     result["findings"] = findings
     return result

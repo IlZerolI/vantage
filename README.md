@@ -7,26 +7,32 @@ Only scan domains you own or have written permission to test. The backend refuse
 ## What it checks
 
 Reconnaissance:
-- DNS records (A, MX, TXT, NS, AAAA) plus SPF and DMARC
+- DNS records (A, MX, TXT, NS, AAAA, CAA, DNSKEY) plus SPF and DMARC
+- DNSSEC presence, CAA records, MX routing summary, nameserver provider
 - Subdomains from certificate transparency (crt.sh)
 - Web tech detection (server, framework, language, CMS) from headers, HTML, cookies, common paths
-- robots.txt and sitemap.xml
+- robots.txt (sensitive paths) and sitemap.xml (URL count)
+- security.txt presence and Contact field
 - TCP port scan (top 1000 by default, optional all 65535) with banner grab
 - Risky exposed services (RDP, SMB, FTP, Telnet, databases, Redis without auth)
 
 TLS audit:
-- Certificate chain, expiry, key size
+- Certificate chain, expiry in days (warning under 30), issuer, key size
 - Protocol versions (TLS 1.0/1.1/1.2/1.3)
 - Weak ciphers and weak key sizes
 - HSTS (via headers)
 
 Web configuration:
 - Missing or weak security headers with exact values
-- Cookie flags (Secure, HttpOnly, SameSite)
+- HSTS max-age and includeSubDomains
+- HTTP/2 or newer, mixed content, Subresource Integrity
+- CSP weaknesses (unsafe-inline, unsafe-eval, wildcards)
+- Cookie flags (Secure, HttpOnly, SameSite) with summary
 - CORS misconfiguration
 - HTTP methods (TRACE, PUT, DELETE)
 - Directory listing
-- Exposed sensitive files
+- Exposed sensitive files (.git, .env, backups)
+- Security headers grade A-F
 - Version disclosure mapped to CVEs via NVD (best effort)
 
 Active (safe, bounded):

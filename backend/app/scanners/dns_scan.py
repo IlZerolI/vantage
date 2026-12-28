@@ -152,6 +152,71 @@ def run_dns_scan(domain: str) -> dict:
                 "owasp": "A05:2021 Security Misconfiguration",
             })
 
+    # DNSSEC: check for DNSKEY/RRSIG.
+    dnskey = _query(domain, "DNSKEY")
+    rrsig = _query(domain, "RRSIG")
+    result["dnskey"] = dnskey
+    result["caa"] = _query(domain, "CAA")
+    result["ns_provider"] = ""
+    # Nameserver provider guess.
+    ns_joined = " ".join(result.get("NS", [])).lower()
+    provider = ""
+    for name, label in (("cloudflare", "Cloudflare"), ("awsdns", "Amazon Route 53"),
+                        ("domaincontrol", "GoDaddy"), ("registrar-servers", "Namecheap"),
+                        ("ns1.", "Generic")):
+        if name in ns_joined:
+            provider = label
+            break
+    result["ns_provider"] = provider
+
+    if not dnskey:
+        findings.append({
+            "id": "dns-no-dnssec",
+            "title": "DNSSEC is not enabled",
+            "severity": "low",
+            "category": "DNS",
+            "detail": "No DNSKEY record found. The domain is not signed.",
+            "fix": "Enable DNSSEC at your registrar and DNS host.",
+            "phase": "Reconnaissance",
+            "owasp": "A05:2021 Security Misconfiguration",
+        })
+    # CAA records.
+    if not result["caa"]:
+        findings.append({
+            "id": "dns-no-caa",
+            "title": "No CAA record",
+            "severity": "low",
+            "category": "DNS",
+            "detail": "No CAA record restricts which CAs can issue certificates for this domain.",
+            "fix": "Add a CAA record listing your certificate authority.",
+            "phase": "Reconnaissance",
+            "owasp": "A05:2021 Security Misconfiguration",
+        })
+    # MX unexpected: just report MX hosts (info) if present.
+    if result.get("MX"):
+        mx_hosts = ", ".join(result["MX"])
+        findings.append({
+            "id": "dns-mx-info",
+            "title": "MX records present",
+            "severity": "info",
+            "category": "DNS",
+            "detail": f"Mail is routed to: {mx_hosts}.",
+            "fix": "Confirm these mail servers are expected for your domain.",
+            "phase": "Reconnaissance",
+            "owasp": "A05:2021 Security Misconfiguration",
+        })
+    if provider:
+        findings.append({
+            "id": "dns-ns-provider",
+            "title": f"Nameserver provider: {provider}",
+            "severity": "info",
+            "category": "DNS",
+            "detail": "Nameservers: " + ", ".join(result.get("NS", [])),
+            "fix": "No action needed.",
+            "phase": "Reconnaissance",
+            "owasp": "A05:2021 Security Misconfiguration",
+        })
+
     # AXFR success is a critical finding.
     for a in result["axfr"]:
         if a.get("success"):

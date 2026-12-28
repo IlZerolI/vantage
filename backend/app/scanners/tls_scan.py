@@ -130,17 +130,29 @@ def run_tls_scan(domain: str, port: int = 443) -> dict:
         except Exception:
             pass
 
-        if delta.days < 14:
+        if delta.days < 30:
             findings.append({
                 "id": "tls-expiry-soon",
                 "title": "TLS certificate expires soon",
-                "severity": "high" if delta.days < 7 else "medium",
+                "severity": "high" if delta.days < 7 else "medium" if delta.days < 14 else "low",
                 "category": "TLS",
                 "detail": f"Certificate expires in {delta.days} days.",
                 "fix": "Renew the certificate now. Use Let's Encrypt with auto-renewal.",
                 "phase": "TLS audit",
                 "owasp": "A02:2021 Cryptographic Failures",
             })
+
+        # Certificate details summary.
+        findings.append({
+            "id": "tls-cert-details",
+            "title": "TLS certificate details",
+            "severity": "info",
+            "category": "TLS",
+            "detail": f"Issuer: {result['issuer']}; key size: {result['key_size']} bits; expires in {result['days_left']} days.",
+            "fix": "No action needed unless details look wrong.",
+            "phase": "TLS audit",
+            "owasp": "A02:2021 Cryptographic Failures",
+        })
 
         # Protocol versions.
         proto_map = {

@@ -36,6 +36,12 @@ export async function getScan(id: number) {
   return res.json();
 }
 
+export async function deleteScan(id: number) {
+  const res = await fetch(`${BASE}/api/scans/${id}`, { method: "DELETE" });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
 export function exportUrl(id: number, format: "md" | "json" | "html") {
   return `${BASE}/api/scans/${id}/export?format=${format}`;
 }

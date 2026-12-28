@@ -109,6 +109,15 @@ def get_scans(db: Session = Depends(get_db)):
     return list_scans(db)
 
 
+@app.delete("/api/scans/{scan_id}")
+def delete_scan(scan_id: int, db: Session = Depends(get_db)):
+    row = db.get(Scan, scan_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Scan not found")
+    db.delete(row)
+    db.commit()
+    return {"ok": True}
+
 @app.get("/api/scans/{scan_id}")
 def get_scan(scan_id: int, db: Session = Depends(get_db)):
     row = db.get(Scan, scan_id)

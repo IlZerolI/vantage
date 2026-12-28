@@ -155,6 +155,37 @@ def run_recon_scan(domain: str) -> dict:
                 break
             sleep(0.05)
 
+        # security.txt
+        for base in (base_https, base_http):
+            r = _fetch(c, base + "/.well-known/security.txt")
+            if r is not None and r.status_code == 200:
+                result["security_txt"] = r.text[:2000]
+                txt = r.text
+                if "Contact:" not in txt:
+                    findings.append({
+                        "id": "recon-security-txt-no-contact",
+                        "title": "security.txt missing Contact field",
+                        "severity": "low",
+                        "category": "Recon",
+                        "detail": "security.txt exists but has no Contact field.",
+                        "fix": "Add a Contact: line with a security email or URL.",
+                        "phase": "Reconnaissance",
+                        "owasp": "A05:2021 Security Misconfiguration",
+                    })
+                else:
+                    findings.append({
+                        "id": "recon-security-txt",
+                        "title": "security.txt present",
+                        "severity": "info",
+                        "category": "Recon",
+                        "detail": "Contact field present.",
+                        "fix": "Keep security.txt up to date.",
+                        "phase": "Reconnaissance",
+                        "owasp": "A05:2021 Security Misconfiguration",
+                    })
+                break
+            sleep(0.05)
+
         # Common paths probe
         common_paths = ["/admin", "/login", "/wp-admin", "/wp-login.php", "/phpmyadmin",
                         "/.git/HEAD", "/.env", "/api", "/swagger", "/swagger-ui.html",
