@@ -262,7 +262,7 @@ export default function App() {
 
       <main className="main">
         <div className="canvas-wrap">
-          <Scene3D findings={findings} onSelect={setSelected} />
+          <Scene3D findings={findings} selectedId={selected?.id ?? null} onSelect={setSelected} loading={loading} progress={progress} phaseKeys={phases} domain={scan?.domain} />
         </div>
         {selected && (
           <div style={{ position: "absolute", right: 16, top: 16, width: 320, background: "#161a20", border: "1px solid #232832", borderRadius: 8, padding: 16, maxHeight: "80vh", overflowY: "auto" }}>
