@@ -285,6 +285,14 @@ export default function App() {
               </div>
             </section>
 
+            <section className="panel summary-panel">
+              <div className="summary-row">
+                <div><b>Target:</b> {scan.domain}</div>
+                <div><b>Scanned:</b> {new Date(scan.created_at).toLocaleString()}</div>
+                <div><b>Findings:</b> {findings.length} (critical {sevCounts.critical}, high {sevCounts.high}, medium {sevCounts.medium}, low {sevCounts.low}, info {sevCounts.info})</div>
+              </div>
+            </section>
+
             <section className="panel findings-panel">
               <div className="findings-header">
                 <h2>Findings ({findings.length})</h2>
@@ -367,7 +375,10 @@ export default function App() {
                   {selected.parameter && <div className="detail-row"><b>Parameter:</b> {selected.parameter}</div>}
                   {selected.evidence && <div className="detail-row"><b>Evidence:</b> {selected.evidence}</div>}
                   <div className="detail-row"><b>Detail:</b> {selected.detail}</div>
+                  <div className="detail-row"><b>Risk:</b> {selected.risk || "Review this finding."}</div>
                   <div className="detail-row"><b>Fix:</b> {selected.fix}</div>
+                  {selected.confidence !== undefined && selected.confidence !== null && <div className="detail-row"><b>Confidence:</b> {selected.confidence}</div>}
+                  {selected.evidence && <div className="detail-row"><b>Evidence:</b> {selected.evidence}</div>}
                 </div>
               )}
 
@@ -378,6 +389,13 @@ export default function App() {
               </div>
             </section>
           </>
+        )}
+
+        {!scan && !loading && (
+          <section className="panel empty-state">
+            <h2>No scan yet</h2>
+            <p>Enter a domain you own and start a scan to see findings here.</p>
+          </section>
         )}
 
         <section className="panel past-panel">
@@ -443,6 +461,8 @@ export default function App() {
         .map-panel { grid-column: 2; }
         .map-legend { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; }
         .map-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+        .summary-panel { grid-column: 2; }
+        .summary-row { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; }
         .findings-panel { grid-column: 2; }
         .findings-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
         .controls { display: flex; gap: 8px; }
@@ -488,6 +508,7 @@ export default function App() {
         .confirm { display: flex; gap: 6px; align-items: center; font-size: 12px; }
         .confirm button { background: #1a1f28; border: 1px solid #2a303a; color: #e6e6e6; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
         .empty { color: #8a93a0; font-size: 13px; padding: 8px 0; }
+        .empty-state { grid-column: 2; }
 
         @media (max-width: 768px) {
           .main { grid-template-columns: 1fr; }

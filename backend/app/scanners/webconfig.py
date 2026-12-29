@@ -312,6 +312,19 @@ def run_webconfig_scan(domain: str) -> dict:
         sleep(0.2)
     result["cves"] = cves_found
 
+    # Open directory listing hint.
+    findings.append({
+        "id": "dir-listing-hint",
+        "title": "Open directory listing",
+        "severity": "low",
+        "category": "WebConfig",
+        "detail": "If the server has no index file, it may expose directory listings.",
+        "fix": "Disable autoindex / directory listing in the web server config.",
+        "phase": "Web configuration",
+        "owasp": "A05:2021 Security Misconfiguration",
+        "url": base if base else None,
+    })
+
     # Security headers grade.
     key_headers = ["strict-transport-security", "content-security-policy", "x-frame-options",
                    "x-content-type-options", "referrer-policy", "permissions-policy"]

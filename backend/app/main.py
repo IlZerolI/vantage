@@ -194,6 +194,12 @@ def _to_markdown(data: dict) -> str:
                 lines.append(f"- Evidence: {f.get('evidence')}")
             lines.append(f"- Detail: {f.get('detail')}")
             lines.append(f"- Fix: {f.get('fix')}")
+            if f.get("risk"):
+                lines.append(f"- Risk: {f.get('risk')}")
+            if f.get("confidence") is not None:
+                lines.append(f"- Confidence: {f.get('confidence')}")
+            if f.get("evidence"):
+                lines.append(f"- Evidence: {f.get('evidence')}")
             lines.append("")
     return "\n".join(lines)
 
@@ -205,7 +211,7 @@ def _to_html(data: dict) -> str:
         counts[f.get("severity")] = counts.get(f.get("severity"), 0) + 1
     rows = ""
     for f in findings:
-        rows += f"<tr><td>{f.get('severity','')}</td><td>{f.get('phase','')}</td><td>{f.get('title','')}</td><td>{f.get('category','')}</td><td>{f.get('owasp','') or ''}</td><td>{f.get('url','') or ''}</td><td>{f.get('parameter','') or ''}</td><td>{f.get('evidence','') or ''}</td><td>{f.get('detail','')}</td><td>{f.get('fix','')}</td></tr>"
+        rows += f"<tr><td>{f.get('severity','')}</td><td>{f.get('phase','')}</td><td>{f.get('title','')}</td><td>{f.get('category','')}</td><td>{f.get('owasp','') or ''}</td><td>{f.get('url','') or ''}</td><td>{f.get('parameter','') or ''}</td><td>{f.get('evidence','') or ''}</td><td>{f.get('detail','')}</td><td>{f.get('fix','')}</td><td>{f.get('risk','') or ''}</td><td>{f.get('confidence','') if f.get('confidence') is not None else ''}</td></tr>"
     phases = {}
     for f in findings:
         phases.setdefault(f.get("phase") or "Other", []).append(f)

@@ -16,6 +16,9 @@ class Finding(BaseModel):
     owasp: Optional[str] = None
     url: Optional[str] = None
     parameter: Optional[str] = None
+    risk: Optional[str] = None
+    confidence: Optional[float] = None
+    error: Optional[bool] = None
 
 
 class ScanOptions(BaseModel):

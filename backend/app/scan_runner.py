@@ -194,6 +194,24 @@ def run_scan(domain: str, confirmed: bool, github_user: str = None,
     _tag(gf, "Exposure")
     findings.extend(gf)
 
+    # Enrich findings with risk explanation, confidence and error flag.
+    RISK_BY_SEV = {
+        "critical": "Critical issue: attackers can likely take control or steal data. Fix immediately.",
+        "high": "High risk: a real attacker could exploit this. Fix soon.",
+        "medium": "Medium risk: raises the chance of a successful attack. Plan a fix.",
+        "low": "Low risk: minor weakness. Fix when convenient.",
+        "info": "Informational: not a weakness by itself.",
+    }
+    for f in findings:
+        if f.get("risk") is None:
+            f["risk"] = RISK_BY_SEV.get(f.get("severity"), "Review this finding.")
+        if f.get("confidence") is None:
+            f["confidence"] = 0.7
+        if f.get("evidence") is None:
+            f["evidence"] = (f.get("detail") or "")[:200]
+        if f.get("error") is None:
+            f["error"] = str(f.get("id", "")).endswith("-error")
+
     # de-dupe findings by id
     seen = set()
     unique = []

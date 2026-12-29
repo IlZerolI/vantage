@@ -12,6 +12,9 @@ export interface Finding {
   owasp?: string;
   url?: string;
   parameter?: string;
+  risk?: string;
+  confidence?: number;
+  error?: boolean;
 }
 
 export interface ScanOptions {

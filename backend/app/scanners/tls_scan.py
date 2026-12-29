@@ -214,5 +214,21 @@ def run_tls_scan(domain: str, port: int = 443) -> dict:
             "phase": "TLS audit",
                 "owasp": "A02:2021 Cryptographic Failures",
             })
+    # Self-signed detection.
+    try:
+        if result.get("issuer") and result.get("subject") and result["issuer"] == result["subject"]:
+            findings.append({
+                "id": "tls-self-signed",
+                "title": "TLS certificate appears self-signed",
+                "severity": "medium",
+                "category": "TLS",
+                "detail": f"Issuer equals subject: {result['issuer']}.",
+                "fix": "Use a certificate from a trusted CA.",
+                "phase": "TLS audit",
+                "owasp": "A02:2021 Cryptographic Failures",
+            })
+    except Exception:
+        pass
+
     result["findings"] = findings
     return result

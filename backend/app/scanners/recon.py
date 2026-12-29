@@ -186,6 +186,38 @@ def run_recon_scan(domain: str) -> dict:
                 break
             sleep(0.05)
 
+        # DKIM selector hints (cheap DNS TXT checks).
+        dkim_found = []
+        for sel in ("default", "google", "selector1", "selector2", "k1", "mail"):
+            try:
+                import dns.resolver
+                answers = dns.resolver.resolve(f"{sel}._domainkey.{domain}", "TXT", lifetime=4)
+                dkim_found.append(sel)
+            except Exception:
+                pass
+        if dkim_found:
+            findings.append({
+                "id": "recon-dkim-found",
+                "title": "DKIM selector(s) found",
+                "severity": "info",
+                "category": "Recon",
+                "detail": "Selectors: " + ", ".join(dkim_found),
+                "fix": "Keep DKIM keys rotated and protected.",
+                "phase": "Reconnaissance",
+                "owasp": "A05:2021 Security Misconfiguration",
+            })
+        else:
+            findings.append({
+                "id": "recon-dkim-none",
+                "title": "No common DKIM selector found",
+                "severity": "low",
+                "category": "Recon",
+                "detail": "Checked common selectors; none responded.",
+                "fix": "Publish a DKIM TXT record for your mail provider.",
+                "phase": "Reconnaissance",
+                "owasp": "A05:2021 Security Misconfiguration",
+            })
+
         # Common paths probe
         common_paths = ["/admin", "/login", "/wp-admin", "/wp-login.php", "/phpmyadmin",
                         "/.git/HEAD", "/.env", "/api", "/swagger", "/swagger-ui.html",

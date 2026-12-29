@@ -25,7 +25,7 @@ TLS audit:
 Web configuration:
 - Missing or weak security headers with exact values
 - HSTS max-age and includeSubDomains
-- HTTP/2 or newer, mixed content, Subresource Integrity
+- HTTP/2 or newer, HTTP/3 advertisement, mixed content, Subresource Integrity
 - CSP weaknesses (unsafe-inline, unsafe-eval, wildcards)
 - Cookie flags (Secure, HttpOnly, SameSite) with summary
 - CORS misconfiguration
@@ -33,6 +33,8 @@ Web configuration:
 - Directory listing
 - Exposed sensitive files (.git, .env, backups)
 - Security headers grade A-F
+- Cache-Control and compression hints
+- Redirect and rate-limit hints
 - Version disclosure mapped to CVEs via NVD (best effort)
 
 Active (safe, bounded):

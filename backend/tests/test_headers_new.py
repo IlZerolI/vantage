@@ -30,3 +30,7 @@ def test_headers_scan_version_and_csp(monkeypatch):
     assert "csp-unsafe-inline" in ids
     assert "csp-wildcard" in ids
     assert "sri-missing" in ids
+    assert "cache-missing" in ids
+    assert "compression-missing" in ids
+    assert "http3-missing" in ids
+    assert "redirect-secure" in ids

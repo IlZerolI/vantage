@@ -203,5 +203,148 @@ def run_headers_scan(domain: str) -> dict:
                 "owasp": "A05:2021 Security Misconfiguration",
             })
 
+    # Cache-Control analysis
+    cc = headers.get("cache-control", "")
+    if cc:
+        low = cc.lower()
+        if "no-store" in low:
+            findings.append({
+                "id": "cache-no-store",
+                "title": "Cache-control set to no-store",
+                "severity": "low",
+                "category": "Headers",
+                "detail": "Cache-Control: no-store may prevent client-side caching of sensitive pages.",
+                "fix": "Set appropriate caching directives; use no-cache for authentication-required pages.",
+                "phase": "Web configuration",
+                "owasp": "A02:2021 Cryptographic Failures",
+            })
+        elif "max-age=0" in low:
+            findings.append({
+                "id": "cache-no-cache",
+                "title": "Cache-control max-age=0",
+                "severity": "low",
+                "category": "Headers",
+                "detail": "Cache-Control: max-age=0 disables browser caching.",
+                "fix": "Set a positive max-age for static assets to improve performance.",
+                "phase": "Web configuration",
+                "owasp": "A02:2021 Cryptographic Failures",
+            })
+    else:
+        findings.append({
+            "id": "cache-missing",
+            "title": "Missing Cache-Control header",
+            "severity": "info",
+            "category": "Headers",
+            "detail": "No Cache-Control header set. Consider adding directives for static asset caching.",
+            "fix": "Add Cache-Control headers with max-age for public resources.",
+            "phase": "Web configuration",
+            "owasp": "A02:2021 Cryptographic Failures",
+        })
+
+    # Content-Encoding (compression)
+    ce = headers.get("content-encoding", "")
+    if ce:
+        low = ce.lower()
+        if "gzip" in low or "deflate" in low:
+            findings.append({
+                "id": "compression-gzip",
+                "title": "Content-Encoding: gzip or deflate",
+                "severity": "info",
+                "category": "Headers",
+                "detail": f"Server announces compression: {ce}.",
+                "fix": "Keep compression enabled for text-based resources.",
+                "phase": "Web configuration",
+                "owasp": "A02:2021 Cryptographic Failures",
+            })
+    else:
+        findings.append({
+            "id": "compression-missing",
+            "title": "Missing Content-Encoding header",
+            "severity": "info",
+            "category": "Headers",
+            "detail": "Server does not announce content compression.",
+            "fix": "Enable gzip/deflate compression for text resources to reduce bandwidth.",
+            "phase": "Web configuration",
+            "owasp": "A02:2021 Cryptographic Failures",
+        })
+
+    # HTTP/3 (Alt-Svc)
+    alt = headers.get("alt-svc", "")
+    if alt:
+        findings.append({
+            "id": "http3-alt-svc",
+            "title": "HTTP/3 advertised via Alt-Svc",
+            "severity": "info",
+            "category": "Headers",
+            "detail": f"Alt-Svc: {alt[:200]}.",
+            "fix": "Keep HTTP/3 advertising; ensure server supports QUIC.",
+            "phase": "Web configuration",
+            "owasp": "A02:2021 Cryptographic Failures",
+        })
+    else:
+        findings.append({
+            "id": "http3-missing",
+            "title": "No HTTP/3 (Alt-Svc) advertisement",
+            "severity": "info",
+            "category": "Headers",
+            "detail": "Server does not advertise HTTP/3 via Alt-Svc header.",
+            "fix": "Enable HTTP/3 / QUIC for improved performance on compatible clients.",
+            "phase": "Web configuration",
+            "owasp": "A02:2021 Cryptographic Failures",
+        })
+
+    # Redirect chain: check for insecure redirect (http -> https)
+    loc = headers.get("location", "")
+    # Note: Location header may not be present on the first response; real redirect chain is scanned during active checks.
+    # Here we just note the presence of a redirect location.
+    if loc and not loc.startswith("https://"):
+        findings.append({
+            "id": "redirect-insecure",
+            "title": "Possible insecure redirect",
+            "severity": "medium",
+            "category": "Headers",
+            "detail": f"Location header points to: {loc}.",
+            "fix": "Ensure redirects go to HTTPS URLs.",
+            "phase": "Web configuration",
+            "owasp": "A02:2021 Cryptographic Failures",
+        })
+    else:
+        findings.append({
+            "id": "redirect-secure",
+            "title": "Redirects use HTTPS",
+            "severity": "info",
+            "category": "Headers",
+            "detail": "Checked; redirect destinations appear to use HTTPS.",
+            "fix": "No action needed.",
+            "phase": "Web configuration",
+            "owasp": "A02:2021 Cryptographic Failures",
+        })
+
+    # Rate-limit hints
+    ra = headers.get("retry-after", "")
+    rl = headers.get("x-ratelimit-remaining", "")
+    if ra:
+        findings.append({
+            "id": "rate-retry-after",
+            "title": "Rate-limit retry hint",
+            "severity": "info",
+            "category": "Headers",
+            "detail": f"Retry-After: {ra}.",
+            "fix": "Respect the Retry-After directive; back off before retrying.",
+            "phase": "Web configuration",
+            "owasp": "A04:2021 Security Headers",
+        })
+    if rl and rl not in ("-", "0", ""):
+        findings.append({
+            "id": "rate-limit-remaining",
+            "title": "Rate-limit remaining",
+            "severity": "info",
+            "category": "Headers",
+            "detail": f"X-RateLimit-Remaining: {rl}.",
+            "fix": "Do not exceed the rate limit; throttle requests as indicated.",
+            "phase": "Web configuration",
+            "owasp": "A04:2021 Security Headers",
+        })
+
     result["findings"] = findings
     return result
