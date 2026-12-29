@@ -430,14 +430,14 @@ export default function App() {
       </main>
 
       <style>{`
-        .app { max-width: 1200px; margin: 0 auto; padding: 16px; font-family: system-ui, sans-serif; color: #e6e6e6; background: #0f1115; min-height: 100vh; }
+        .app { max-width: 1280px; margin: 0 auto; padding: 24px 16px; font-family: system-ui, -apple-system, sans-serif; color: #e6e6e6; background: #0f1115; min-height: 100vh; line-height: 1.5; }
         .header { margin-bottom: 16px; }
         .header-row { display: flex; align-items: baseline; gap: 12px; }
-        .header h1 { margin: 0; color: #5fd4e0; }
-        .tagline { color: #8a93a0; font-size: 13px; }
-        .consent-line { color: #a0a8b4; font-size: 13px; margin: 4px 0 0; }
+        .header h1 { margin: 0; color: #5fd4e0; font-size: 28px; font-weight: 700; }
+        .tagline { color: #8a93a0; font-size: 14px; }
+        .consent-line { color: #a0a8b4; font-size: 13px; margin: 6px 0 0; }
         .main { display: grid; grid-template-columns: 320px 1fr; gap: 16px; }
-        .panel { background: #171a20; border: 1px solid #232832; border-radius: 8px; padding: 16px; }
+        .panel { background: #171a20; border: 1px solid #232832; border-radius: 10px; padding: 20px; }
         .form-panel { grid-row: 1 / 3; }
         .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
         .field span { font-size: 12px; color: #a0a8b4; }
@@ -446,7 +446,7 @@ export default function App() {
         .checkbox { display: flex; gap: 8px; align-items: center; margin: 6px 0; font-size: 13px; }
         .advanced { margin: 8px 0; }
         .advanced summary { cursor: pointer; color: #a0a8b4; }
-        .primary { background: #5fd4e0; color: #0f1115; border: none; padding: 10px 16px; border-radius: 4px; font-weight: 600; cursor: pointer; width: 100%; }
+        .primary { background: #5fd4e0; color: #0f1115; border: none; padding: 12px 16px; border-radius: 6px; font-weight: 600; cursor: pointer; width: 100%; font-size: 15px; }
         .primary:focus { outline: 2px solid #fff; outline-offset: 2px; }
         .primary:disabled { opacity: 0.5; cursor: not-allowed; }
         .error { color: #ff5c5c; font-size: 13px; margin: 8px 0; }
@@ -459,7 +459,7 @@ export default function App() {
         .phase-desc { font-size: 11px; color: #8a93a0; }
         .phase-desc-line { font-size: 12px; color: #a0a8b4; margin-top: 8px; }
         .map-panel { grid-column: 2; }
-        .map-legend { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; }
+        .map-legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 10px; font-size: 12px; color: #a0a8b4; }
         .map-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
         .summary-panel { grid-column: 2; }
         .summary-row { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; }
@@ -481,14 +481,14 @@ export default function App() {
         .group-header:focus { outline: 2px solid #5fd4e0; }
         .group-count { color: #8a93a0; }
         .finding-list { list-style: none; padding: 0; margin: 0; }
-        .finding { display: flex; gap: 8px; padding: 8px 10px; cursor: pointer; border-top: 1px solid #232832; align-items: center; }
+        .finding { display: flex; gap: 10px; padding: 10px 12px; cursor: pointer; border-top: 1px solid #232832; align-items: center; }
         .finding:focus { outline: 2px solid #5fd4e0; outline-offset: -2px; }
         .finding.selected { background: #1f2a32; }
         .sev-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
         .finding-body { flex: 1; }
         .finding-title { font-size: 13px; }
         .finding-meta { font-size: 11px; color: #8a93a0; }
-        .detail { background: #1a1f28; border: 1px solid #232832; border-radius: 6px; padding: 12px; margin-top: 10px; font-size: 13px; }
+        .detail { background: #1a1f28; border: 1px solid #232832; border-radius: 8px; padding: 16px; margin-top: 12px; font-size: 14px; }
         .detail h3 { margin: 0 0 8px; color: #5fd4e0; }
         .detail-row { margin: 4px 0; }
         .export-row { display: flex; gap: 8px; margin-top: 10px; }
@@ -508,19 +508,23 @@ export default function App() {
         .confirm { display: flex; gap: 6px; align-items: center; font-size: 12px; }
         .confirm button { background: #1a1f28; border: 1px solid #2a303a; color: #e6e6e6; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
         .empty { color: #8a93a0; font-size: 13px; padding: 8px 0; }
-        .empty-state { grid-column: 2; }
+        .empty-state { grid-column: 2; text-align: center; padding: 40px 20px; }
+        .empty-state h2 { color: #5fd4e0; margin: 0 0 8px; }
+        .empty-state p { color: #8a93a0; margin: 0; }
 
         @media (max-width: 768px) {
-          .main { grid-template-columns: 1fr; }
-          .form-panel, .map-panel, .findings-panel, .past-panel { grid-column: 1; }
+          .main { grid-template-columns: 1fr !important; }
+          .form-panel, .map-panel, .findings-panel, .past-panel, .summary-panel, .empty-state { grid-column: 1 !important; }
         }
         @media (max-width: 390px) {
-          .app { padding: 10px; }
+          .app { padding: 12px 10px; }
           .header-row { flex-direction: column; gap: 2px; }
           .controls { flex-direction: column; width: 100%; }
           .controls input, .controls select { width: 100%; }
           .findings-header { flex-direction: column; align-items: stretch; }
           .past-item { flex-direction: column; align-items: flex-start; gap: 2px; }
+          .detail { font-size: 13px; padding: 12px; }
+          .summary-row { flex-direction: column; gap: 4px; }
         }
       `}</style>
     </div>
