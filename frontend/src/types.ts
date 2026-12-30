@@ -42,6 +42,7 @@ export interface ScanResult {
   active: Record<string, any>;
   crawled: Record<string, any>;
   report: Record<string, any>;
+  options?: Record<string, any> | null;
 }
 
 export interface ScanSummary {

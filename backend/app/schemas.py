@@ -23,7 +23,7 @@ class Finding(BaseModel):
 
 class ScanOptions(BaseModel):
     deep_port_scan: bool = False
-    phases: List[str] = Field(default_factory=lambda: ["recon", "tls", "webconfig", "active", "deep", "github"])
+    phases: List[str] = Field(default_factory=lambda: ["recon", "tls", "webconfig", "active", "deep", "takeover", "github"])
     github_user: Optional[str] = None
     auth_cookie: Optional[str] = None
     auth_header: Optional[str] = None
@@ -67,6 +67,7 @@ class ScanResult(BaseModel):
     active: dict = Field(default_factory=dict)
     crawled: dict = Field(default_factory=dict)
     report: dict = Field(default_factory=dict)
+    options: Optional[dict] = None
 
 
 class ScanStatus(BaseModel):

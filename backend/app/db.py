@@ -25,6 +25,9 @@ def _migrate():
             if "phase" not in cols:
                 conn.execute(text("ALTER TABLE scans ADD COLUMN phase TEXT"))
                 conn.commit()
+            if "options_json" not in cols:
+                conn.execute(text("ALTER TABLE scans ADD COLUMN options_json TEXT"))
+                conn.commit()
             if "result_json" in cols:
                 pass
     except Exception:

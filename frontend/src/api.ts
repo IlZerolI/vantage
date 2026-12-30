@@ -45,3 +45,9 @@ export async function deleteScan(id: number) {
 export function exportUrl(id: number, format: "md" | "json" | "html") {
   return `${BASE}/api/scans/${id}/export?format=${format}`;
 }
+
+export async function getScanDiff(targetId: number, baseId: number) {
+  const res = await fetch(`/api/scans/${targetId}/diff/${baseId}`);
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}

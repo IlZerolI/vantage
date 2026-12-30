@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from .consent import check_consent
 from .scanners import dns_scan, subdomains, tls_scan, headers_scan, ports_scan, github_scan
-from .scanners import recon, webconfig, active_checks, crawler, deep_checks
+from .scanners import recon, webconfig, active_checks, crawler, deep_checks, takeover
 from .models import Scan
 from .schemas import ScanResult
 
@@ -54,6 +54,7 @@ def run_scan(domain: str, confirmed: bool, github_user: str = None,
     webconfig_res = {}
     active_res = {}
     deep_res = {}
+    takeover_res = {}
     crawled = {}
 
     # DNS
@@ -192,6 +193,20 @@ def run_scan(domain: str, confirmed: bool, github_user: str = None,
         _tag(df, "Deep checks")
         findings.extend(df)
 
+    # Subdomain takeover checks
+    takeover_res = {}
+    if "takeover" in phases:
+        progress("Subdomain takeover checks")
+        res, err = _safe("Takeover", takeover.run_takeover_scan, host, crawled, subs.get("subdomains", []) if isinstance(subs, dict) else [], auth_headers)
+        if err:
+            takeover_res = {"findings": [{"id": "takeover-error", "title": "Takeover check failed", "severity": "low",
+                                          "category": "Subdomain takeover", "detail": err, "fix": "Try again later.", "phase": "Subdomain takeover"}]}
+        else:
+            takeover_res = res or {}
+        tf = takeover_res.get("findings", []) if isinstance(takeover_res, dict) else []
+        _tag(tf, "Subdomain takeover")
+        findings.extend(tf)
+
     # GitHub
     if "github" in phases and github_user:
         progress("GitHub exposure")
@@ -255,6 +270,7 @@ def run_scan(domain: str, confirmed: bool, github_user: str = None,
         active=active_res if isinstance(active_res, dict) else {},
         crawled=crawled if isinstance(crawled, dict) else {},
         report={},
+        options={k: v for k, v in (opts or {}).items() if k not in ("auth_cookie", "auth_header")},
     )
 
     # Build report summary.

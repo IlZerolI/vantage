@@ -1,6 +1,6 @@
 import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls, Html } from "@react-three/drei";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, useEffect } from "react";
 import * as THREE from "three";
 import type { Finding } from "../types";
 
@@ -30,10 +30,11 @@ const PHASE_META: Record<string, { findingPhase: string; label: string }> = {
   webconfig: { findingPhase: "Web configuration", label: "Web config" },
   active: { findingPhase: "Active checks", label: "Active" },
   deep: { findingPhase: "Deep checks", label: "Deep" },
+  takeover: { findingPhase: "Subdomain takeover", label: "Takeover" },
   github: { findingPhase: "Exposure", label: "Exposure" },
 };
 
-const PHASE_ORDER = ["Reconnaissance", "TLS audit", "Web configuration", "Active checks", "Deep checks", "Exposure"];
+const PHASE_ORDER = ["Reconnaissance", "TLS audit", "Web configuration", "Active checks", "Deep checks", "Subdomain takeover", "Exposure"];
 
 function progressToPhase(p?: string): string | null {
   if (!p) return null;
@@ -41,6 +42,7 @@ function progressToPhase(p?: string): string | null {
   if (s.includes("tls")) return "TLS audit";
   if (s.includes("web config")) return "Web configuration";
   if (s.includes("active")) return "Active checks";
+  if (s.includes("takeover")) return "Subdomain takeover";
   if (s.includes("github") || s.includes("exposure")) return "Exposure";
   if (s.includes("storing") || s.includes("queued") || s.includes("done")) return null;
   if (s.includes("recon") || s.includes("port") || s.includes("crawl") || s.includes("dns") || s.includes("subdomain")) return "Reconnaissance";
@@ -122,8 +124,10 @@ export default function Scene3D({ findings, selectedId, onSelect, loading, progr
   );
   const [userInteracted, setUserInteracted] = useState(false);
   const controlsRef = useRef<any>(null);
+  const replayRef = useRef(0);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [sevFilter, setSevFilter] = useState<Set<string>>(new Set());
+  const [playing, setPlaying] = useState(false);
 
   const phases = useMemo(() => {
     const keys = phaseKeys && phaseKeys.length ? phaseKeys : ["recon", "tls", "webconfig", "active", "github"];
@@ -164,6 +168,16 @@ export default function Scene3D({ findings, selectedId, onSelect, loading, progr
   const torusGeo = useMemo(() => new THREE.TorusGeometry(1, 0.06, 8, 32), []);
 
   const isEmpty = !loading && (!findings || findings.length === 0);
+  useEffect(() => {
+    if (!playing || isEmpty || loading) return;
+    const nodes = layout.nodes;
+    if (!nodes.length) return;
+    const id = window.setInterval(() => {
+      replayRef.current = (replayRef.current + 1) % nodes.length;
+      onSelect(nodes[replayRef.current].finding);
+    }, 1300);
+    return () => window.clearInterval(id);
+  }, [playing, isEmpty, loading, layout.nodes, onSelect]);
   const autoRotate = !reducedMotion && !userInteracted && !loading && (findings || []).length > 0;
 
   return (
@@ -223,6 +237,21 @@ export default function Scene3D({ findings, selectedId, onSelect, loading, progr
       >
         Reset view
       </button>
+
+      {!isEmpty && !loading && (findings || []).length > 0 && (
+        <button
+          onClick={() => {
+            setPlaying((p) => !p);
+            if (!playing) {
+              replayRef.current = 0;
+              if (layout.nodes.length) onSelect(layout.nodes[0].finding);
+            }
+          }}
+          style={{ position: "absolute", bottom: 12, right: 12, fontSize: 12, padding: "6px 10px", zIndex: 5 }}
+        >
+          {playing ? "Pause replay" : "Replay scan"}
+        </button>
+      )}
 
       {isEmpty && (
         <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none", zIndex: 4 }}>

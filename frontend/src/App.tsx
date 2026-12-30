@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import Scene3D from "./components/Scene3D";
-import { createScan, listScans, getScan, exportUrl, deleteScan } from "./api";
+import { createScan, listScans, getScan, exportUrl, deleteScan, getScanDiff } from "./api";
 import type { Finding, ScanResult, ScanSummary } from "./types";
 
 const SEV_ORDER: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
@@ -11,6 +11,7 @@ const ALL_PHASES = [
   { key: "webconfig", label: "Web configuration" },
   { key: "active", label: "Active web checks" },
   { key: "deep", label: "Deep checks" },
+  { key: "takeover", label: "Subdomain takeover" },
   { key: "github", label: "GitHub exposure" },
 ];
 const PHASE_DESC: Record<string, string> = {
@@ -22,6 +23,7 @@ const PHASE_DESC: Record<string, string> = {
   "Web configuration": "checks headers, cookies, CORS, files",
   "Active web checks": "probes forms for injection points",
   "Deep checks": "probes admin paths, methods, headers and GraphQL",
+  "Subdomain takeover": "checks dangling CNAMEs to cloud targets",
   "GitHub exposure": "looks for leaked secrets in public repos",
   "Storing results": "saves the scan",
   "Queued": "waiting to start",
@@ -36,11 +38,13 @@ export default function App() {
   const [error, setError] = useState("");
   const [scan, setScan] = useState<ScanResult | null>(null);
   const [selected, setSelected] = useState<Finding | null>(null);
+  const [prevScan, setPrevScan] = useState<ScanResult | null>(null);
+  const [diff, setDiff] = useState<any>(null);
   const [past, setPast] = useState<ScanSummary[]>([]);
   const [deepPort, setDeepPort] = useState(false);
   const [authCookie, setAuthCookie] = useState("");
   const [authHeader, setAuthHeader] = useState("");
-  const [phases, setPhases] = useState<string[]>(["recon", "tls", "webconfig", "active", "deep", "github"]);
+  const [phases, setPhases] = useState<string[]>(["recon", "tls", "webconfig", "active", "deep", "takeover", "github"]);
   const [sevFilter, setSevFilter] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState<"severity" | "phase">("severity");
@@ -65,6 +69,31 @@ export default function App() {
     };
   }, []);
 
+  async function handleRescan(s: ScanResult) {
+    if (!s?.domain) return;
+    setError("");
+    setDomain(s.domain);
+    setGithubUser(s.options?.github_user || githubUser);
+    setDeepPort(!!s.options?.deep_port_scan);
+    setPhases(Array.isArray(s.options?.phases) ? s.options.phases : phases);
+    setConfirmed(true);
+    setLoading(true);
+    setProgress("Queued");
+    setScan(null);
+    setDiff(null);
+    try {
+      const r = await createScan(s.domain, true, s.options?.github_user || githubUser, {
+        deep_port_scan: !!s.options?.deep_port_scan,
+        phases: Array.isArray(s.options?.phases) ? s.options.phases : phases,
+        github_user: s.options?.github_user || githubUser || undefined,
+      });
+      pollScan(r.id);
+    } catch (err: any) {
+      setError(err?.message || "Rescan failed");
+      setLoading(false);
+    }
+  }
+
   function togglePhase(key: string) {
     setPhases((prev) => prev.includes(key) ? prev.filter((p) => p !== key) : [...prev, key]);
   }
@@ -85,6 +114,7 @@ export default function App() {
             setScan(r);
             setSelected(null);
             await refreshPast();
+            await loadDiffFor(r);
           }
         }
       } catch (err: any) {
@@ -122,6 +152,7 @@ export default function App() {
       const r = await getScan(id);
       setScan(r);
       setSelected(null);
+      await loadDiffFor(r);
     } catch (err: any) {
       setError(err?.message || "Could not load scan");
     }
@@ -135,6 +166,27 @@ export default function App() {
       if (scan?.id === id) { setScan(null); setSelected(null); }
     } catch (err: any) {
       setError(err?.message || "Could not delete scan");
+    }
+  }
+
+  async function loadDiffFor(r: ScanResult) {
+    setPrevScan(null);
+    setDiff(null);
+    if (!r?.id) return;
+    try {
+      const list = await listScans();
+      const same = list.filter((p: ScanSummary) => p.domain === r.domain && p.id !== r.id);
+      // previous = most recent older scan
+      const older = same
+        .filter((p: ScanSummary) => new Date(p.created_at).getTime() < new Date(r.created_at).getTime())
+        .sort((a: ScanSummary, b: ScanSummary) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
+      if (!older) return;
+      const prev = await getScan(older.id);
+      setPrevScan(prev);
+      const d = await getScanDiff(r.id, older.id);
+      setDiff(d);
+    } catch {
+      // ignore diff errors
     }
   }
 
@@ -302,6 +354,10 @@ export default function App() {
                   </span>
                 ))}
               </div>
+              <div className="rescan-row">
+                <button className="copy-fix" onClick={() => handleRescan(scan)}>Rescan</button>
+                {prevScan && <span className="past-date">Compared with scan #{prevScan.id}</span>}
+              </div>
             </section>
 
             <section className="panel findings-panel">
@@ -392,6 +448,49 @@ export default function App() {
                   <div className="detail-row">
                     <button className="copy-fix" onClick={() => { try { navigator.clipboard.writeText(selected.fix); } catch {} }}>Copy fix</button>
                   </div>
+                </div>
+              )}
+
+              {diff && (
+                <div className="diff-panel">
+                  <h3>Changes since scan #{diff.base_id}</h3>
+                  <div className="diff-counts">
+                    <span className="diff-new">New: {diff.counts.new}</span>
+                    <span className="diff-fixed">Fixed: {diff.counts.fixed}</span>
+                    <span className="diff-unchanged">Unchanged: {diff.counts.unchanged}</span>
+                  </div>
+                  {diff.new?.length > 0 && (
+                    <div className="diff-group">
+                      <h4>New findings</h4>
+                      <ul className="finding-list">
+                        {diff.new.map((f: Finding) => (
+                          <li key={f.id} className="finding" onClick={() => setSelected(f)}>
+                            <span className="sev-dot" style={{ background: SEV_COLOR[f.severity] }} />
+                            <div className="finding-body">
+                              <div className="finding-title">{f.title}</div>
+                              <div className="finding-meta">{f.category} · {f.severity}</div>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {diff.fixed?.length > 0 && (
+                    <div className="diff-group">
+                      <h4>Fixed since last scan</h4>
+                      <ul className="finding-list">
+                        {diff.fixed.map((f: Finding) => (
+                          <li key={f.id} className="finding">
+                            <span className="sev-dot" style={{ background: SEV_COLOR[f.severity], opacity: 0.4 }} />
+                            <div className="finding-body">
+                              <div className="finding-title">{f.title}</div>
+                              <div className="finding-meta">{f.category} · {f.severity}</div>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -531,6 +630,15 @@ export default function App() {
         .empty-state h2 { color: #5fd4e0; margin: 0 0 8px; }
         .empty-state p { color: #8a93a0; margin: 0; }
 
+        .rescan-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+        .diff-panel { background: #1a1f28; border: 1px solid #232832; border-radius: 8px; padding: 14px; margin: 12px 0; }
+        .diff-panel h3 { margin: 0 0 8px; color: #5fd4e0; font-size: 15px; }
+        .diff-counts { display: flex; gap: 16px; font-size: 12px; margin-bottom: 8px; flex-wrap: wrap; }
+        .diff-new { color: #ff5c5c; }
+        .diff-fixed { color: #5fd4e0; }
+        .diff-unchanged { color: #8a93a0; }
+        .diff-group { margin-top: 8px; }
+        .diff-group h4 { margin: 0 0 4px; font-size: 13px; color: #a0a8b4; }
         @media (max-width: 768px) {
           .main { grid-template-columns: 1fr !important; }
           .form-panel, .map-panel, .findings-panel, .past-panel, .summary-panel, .empty-state { grid-column: 1 !important; }

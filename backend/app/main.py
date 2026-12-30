@@ -62,6 +62,11 @@ def _execute_scan(scan_id: int, domain: str, confirmed: bool, github_user, optio
         row.status = "done"
         row.phase = "Done"
         row.result_json = result.model_dump_json()
+        if not row.options_json and options:
+            try:
+                row.options_json = json.dumps({k: v for k, v in (options or {}).items() if k not in ("auth_cookie", "auth_header")})
+            except Exception:
+                pass
         db.commit()
     except ValueError as e:
         traceback.print_exc()
@@ -93,6 +98,11 @@ def create_scan(req: ScanRequest, bg: BackgroundTasks, db: Session = Depends(get
         github_user = req.options.github_user
 
     row = Scan(domain=host, status="running", phase="Queued", result_json="{}")
+    try:
+        if req.options:
+            row.options_json = json.dumps(req.options.model_dump())
+    except Exception:
+        pass
     db.add(row)
     db.commit()
     db.refresh(row)
@@ -134,7 +144,39 @@ def get_scan(scan_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Scan not found")
     data["status"] = row.status
     data["phase"] = row.phase
+    if data.get("options") is None and getattr(row, "options_json", None):
+        try:
+            data["options"] = json.loads(row.options_json)
+        except Exception:
+            pass
     return data
+
+
+
+@app.get("/api/scans/{scan_id}/diff/{other_id}")
+def diff_scans(scan_id: int, other_id: int, db: Session = Depends(get_db)):
+    target = load_scan(db, scan_id)
+    base = load_scan(db, other_id)
+    if not target or not base:
+        raise HTTPException(status_code=404, detail="Scan not found")
+    if target.get("domain") != base.get("domain"):
+        raise HTTPException(status_code=400, detail="Scans must be for the same domain")
+    base_ids = {f.get("id") for f in (base.get("findings") or [])}
+    target_ids = {f.get("id") for f in (target.get("findings") or [])}
+    by_id_base = {f.get("id"): f for f in (base.get("findings") or [])}
+    by_id_target = {f.get("id"): f for f in (target.get("findings") or [])}
+    new = [by_id_target[i] for i in target_ids - base_ids]
+    fixed = [by_id_base[i] for i in base_ids - target_ids]
+    unchanged = [by_id_target[i] for i in (target_ids & base_ids)]
+    return {
+        "base_id": other_id,
+        "target_id": scan_id,
+        "domain": target.get("domain"),
+        "new": new,
+        "fixed": fixed,
+        "unchanged": unchanged,
+        "counts": {"new": len(new), "fixed": len(fixed), "unchanged": len(unchanged)},
+    }
 
 
 @app.get("/api/scans/{scan_id}/export")

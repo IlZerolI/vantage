@@ -12,3 +12,4 @@ class Scan(Base):
     status = Column(String, default="done", nullable=False)
     phase = Column(String, default="", nullable=True)
     result_json = Column(Text, nullable=False, default="{}")
+    options_json = Column(Text, nullable=True, default=None)
