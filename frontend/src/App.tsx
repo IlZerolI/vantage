@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import Scene3D from "./components/Scene3D";
-import { createScan, listScans, getScan, exportUrl, deleteScan, getScanDiff } from "./api";
+import { createScan, listScans, getScan, exportUrl, deleteScan, getScanDiff, retryPhase } from "./api";
 import type { Finding, ScanResult, ScanSummary } from "./types";
 
 const SEV_ORDER: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
@@ -50,6 +50,8 @@ export default function App() {
   const [sortBy, setSortBy] = useState<"severity" | "phase">("severity");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
+  const [retryPhaseKey, setRetryPhaseKey] = useState<string>("deep");
+  const [retrying, setRetrying] = useState(false);
   const pollRef = useRef<number | null>(null);
 
   async function refreshPast() {
@@ -91,6 +93,23 @@ export default function App() {
     } catch (err: any) {
       setError(err?.message || "Rescan failed");
       setLoading(false);
+    }
+  }
+
+
+  async function handleRetryPhase() {
+    if (!scan?.id) return;
+    setRetrying(true);
+    setError("");
+    try {
+      await retryPhase(scan.id, retryPhaseKey);
+      const r = await getScan(scan.id);
+      setScan(r);
+      await refreshPast();
+    } catch (err: any) {
+      setError(err?.message || "Retry failed");
+    } finally {
+      setRetrying(false);
     }
   }
 
@@ -345,7 +364,15 @@ export default function App() {
                 <div><b>Target:</b> {scan.domain}</div>
                 <div><b>Scanned:</b> {new Date(scan.created_at).toLocaleString()}</div>
                 <div><b>Findings:</b> {findings.length}</div>
+                {scan.duration_seconds != null && <div><b>Duration:</b> {scan.duration_seconds}s</div>}
               </div>
+              {scan.phase_timings && Object.keys(scan.phase_timings).length > 0 && (
+                <div className="phase-timings">
+                  {Object.entries(scan.phase_timings).map(([k, v]) => (
+                    <span key={k} className="phase-timing">{k}: {v}s</span>
+                  ))}
+                </div>
+              )}
               <div className="summary-sev">
                 {["critical","high","medium","low","info"].map((s) => (
                   <span key={s} className="summary-sev-item">
@@ -356,6 +383,10 @@ export default function App() {
               </div>
               <div className="rescan-row">
                 <button className="copy-fix" onClick={() => handleRescan(scan)}>Rescan</button>
+                <select value={retryPhaseKey} onChange={(e) => setRetryPhaseKey(e.target.value)} disabled={retrying}>
+                  {ALL_PHASES.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+                </select>
+                <button className="copy-fix" onClick={handleRetryPhase} disabled={retrying}>{retrying ? "Retrying..." : "Retry phase"}</button>
                 {prevScan && <span className="past-date">Compared with scan #{prevScan.id}</span>}
               </div>
             </section>
@@ -630,7 +661,9 @@ export default function App() {
         .empty-state h2 { color: #5fd4e0; margin: 0 0 8px; }
         .empty-state p { color: #8a93a0; margin: 0; }
 
-        .rescan-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+        .rescan-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; flex-wrap: wrap; }
+        .phase-timings { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; font-size: 11px; color: #8a93a0; }
+        .phase-timing { background: #1a1f28; border: 1px solid #232832; padding: 2px 6px; border-radius: 4px; }
         .diff-panel { background: #1a1f28; border: 1px solid #232832; border-radius: 8px; padding: 14px; margin: 12px 0; }
         .diff-panel h3 { margin: 0 0 8px; color: #5fd4e0; font-size: 15px; }
         .diff-counts { display: flex; gap: 16px; font-size: 12px; margin-bottom: 8px; flex-wrap: wrap; }

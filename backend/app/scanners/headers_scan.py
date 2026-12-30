@@ -27,7 +27,7 @@ def run_headers_scan(domain: str) -> dict:
     for scheme in ("https", "http"):
         try:
             url = f"{scheme}://{domain}"
-            with httpx.Client(timeout=12, follow_redirects=True, verify=False) as c:
+            with httpx.Client(timeout=10, follow_redirects=True, verify=False) as c:
                 r = c.get(url)
             result["url"] = str(r.url)
             result["status"] = r.status_code

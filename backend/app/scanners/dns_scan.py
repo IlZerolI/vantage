@@ -16,7 +16,7 @@ TAKEOVER_FINGERPRINTS = {
 
 def _query(domain: str, rtype: str):
     try:
-        answers = dns.resolver.resolve(domain, rtype, lifetime=8)
+        answers = dns.resolver.resolve(domain, rtype, lifetime=4)
         return [str(r) for r in answers]
     except Exception:
         return []
@@ -62,7 +62,7 @@ def _axfr_attempt(domain: str, ns_list: list) -> list:
                 ip = socket.gethostbyname(ns_host)
             except Exception:
                 continue
-            z = dns.zone.from_xfr(dns.query.xfr(ip, domain, timeout=5))
+            z = dns.zone.from_xfr(dns.query.xfr(ip, domain, timeout=2))
             names = [str(n) for n in z.nodes.keys()]
             results.append({"ns": ns_host, "success": True, "records": len(names), "sample": names[:10]})
         except Exception as e:

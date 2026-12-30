@@ -51,3 +51,9 @@ export async function getScanDiff(targetId: number, baseId: number) {
   if (!res.ok) throw new Error(await parseError(res));
   return res.json();
 }
+
+export async function retryPhase(scanId: number, phaseKey: string) {
+  const res = await fetch(`/api/scans/${scanId}/retry-phase/${phaseKey}`, { method: "POST" });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}

@@ -39,7 +39,7 @@ def crawl(domain: str, auth_headers: dict = None, max_pages: int = MAX_PAGES,
     forms_found = []  # list of {url, method, inputs, action}
     all_urls = []
 
-    with httpx.Client(timeout=12, follow_redirects=True, verify=False,
+    with httpx.Client(timeout=8, follow_redirects=True, verify=False,
                       headers=auth_headers) as c:
         # Determine scheme.
         try:

@@ -75,7 +75,7 @@ def run_deep_checks(domain, crawled=None, auth_headers=None):
     budget = [100]
     https_base = base.startswith("https")
     try:
-        with httpx.Client(timeout=12, verify=False, follow_redirects=True, headers=auth_headers) as c:
+        with httpx.Client(timeout=10, verify=False, follow_redirects=True, headers=auth_headers) as c:
             root = _get(c, "GET", base + "/", follow_redirects=True)
             sleep(0.05)
 

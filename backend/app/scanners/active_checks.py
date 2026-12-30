@@ -80,7 +80,7 @@ def run_active_checks(domain: str, crawled: dict = None, auth_headers: dict = No
     html = ""
     auth_headers = auth_headers or {}
     crawled = crawled or {}
-    with httpx.Client(timeout=15, follow_redirects=True, verify=False, headers=auth_headers) as c:
+    with httpx.Client(timeout=10, follow_redirects=True, verify=False, headers=auth_headers) as c:
         for b in (base_https, base_http):
             r = _fetch(c, "GET", b)
             if r is not None:

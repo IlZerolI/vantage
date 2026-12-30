@@ -68,6 +68,9 @@ class ScanResult(BaseModel):
     crawled: dict = Field(default_factory=dict)
     report: dict = Field(default_factory=dict)
     options: Optional[dict] = None
+    duration_seconds: Optional[float] = None
+    phase_timings: dict = Field(default_factory=dict)
+    skipped_phases: list = Field(default_factory=list)
 
 
 class ScanStatus(BaseModel):

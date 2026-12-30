@@ -11,24 +11,41 @@ from .utils import sleep
 
 
 CLOUD_TARGETS = [
-    ("s3.amazonaws.com", "NoSuchBucket", "Amazon S3"),
+    ("s3.amazonaws.com", "NoSuchBucket", "Amazon S3 bucket"),
     ("s3-website", "NoSuchBucket", "Amazon S3 website"),
     ("github.io", "There isn't a GitHub Pages site here", "GitHub Pages"),
     ("herokuapp.com", "No such app", "Heroku"),
+    ("herokussl.com", "No such app", "Heroku SSL"),
     ("azurewebsites.net", "404 Web Site not found", "Azure App Service"),
-    ("cloudfront.net", "Bad request", "CloudFront"),
+    ("azureedge.net", "404 Web Site not found", "Azure CDN"),
+    ("cloudapp.net", "404 Web Site not found", "Azure Cloud Service"),
+    ("cloudfront.net", "Bad request", "Amazon CloudFront"),
     ("netlify.app", "Not Found", "Netlify"),
     ("netlify.com", "Not Found", "Netlify"),
     ("vercel.app", "404: NOT_FOUND", "Vercel"),
+    ("vercel.com", "404: NOT_FOUND", "Vercel"),
     ("surge.sh", "project not found", "Surge"),
-    ("bitbucket.io", "Repository not found", "Bitbucket"),
+    ("bitbucket.io", "Repository not found", "Bitbucket Pages"),
     ("fastly.net", "Fastly error", "Fastly"),
+    ("fastlylb.net", "Fastly error", "Fastly"),
     ("shopify.com", "Sorry, this shop is currently unavailable", "Shopify"),
+    ("myshopify.com", "Sorry, this shop is currently unavailable", "Shopify"),
     ("tumblr.com", "There's nothing here", "Tumblr"),
     ("ghost.io", "Site not found", "Ghost"),
+    ("ghost.org", "Site not found", "Ghost Pro"),
     ("wordpress.com", "Do you want to register", "WordPress.com"),
     ("pantheonsite.io", "404 error unknown site", "Pantheon"),
     ("fly.dev", "404 Not Found", "Fly.io"),
+    ("cargo.site", "404 Not Found", "Cargo"),
+    ("cargocollective.com", "404 Not Found", "Cargo Collective"),
+    ("zendesk.com", "Help Center Closed", "Zendesk"),
+    ("helpscoutdocs.com", "No settings were found for this company", "Help Scout"),
+    ("helpjuice.com", "We could not find what you're looking for", "Helpjuice"),
+    ("webflow.io", "The page you are looking for doesn't exist or has been moved", "Webflow"),
+    ("squarespace.com", "No Such Account", "Squarespace"),
+    ("tilda.ws", "Please renew your subscription", "Tilda"),
+    ("readme.io", "Project not found", "ReadMe"),
+    ("statuspage.io", "You are being redirected", "Statuspage"),
 ]
 
 
@@ -50,7 +67,7 @@ def _cname_chain(host):
             break
         seen.add(cur)
         try:
-            ans = dns.resolver.resolve(cur, "CNAME", lifetime=6)
+            ans = dns.resolver.resolve(cur, "CNAME", lifetime=4)
             target = str(ans[0]).rstrip(".")
             chain.append((cur, target))
             cur = target
@@ -62,7 +79,7 @@ def _cname_chain(host):
 def _resolves(host):
     for rtype in ("A", "AAAA"):
         try:
-            dns.resolver.resolve(host, rtype, lifetime=6)
+            dns.resolver.resolve(host, rtype, lifetime=4)
             return True
         except Exception:
             continue
@@ -127,7 +144,7 @@ def run_takeover_scan(domain, crawled=None, subdomains=None, auth_headers=None):
                     break
                 budget[0] -= 1
                 try:
-                    with httpx.Client(timeout=8, verify=False, follow_redirects=True,
+                    with httpx.Client(timeout=6, verify=False, follow_redirects=True,
                                       headers=auth_headers) as c:
                         r = c.get(f"{scheme}://{host}/")
                         status = r.status_code
@@ -148,7 +165,7 @@ def run_takeover_scan(domain, crawled=None, subdomains=None, auth_headers=None):
                     f"Remove the dangling DNS record for {host} or claim the {name} resource.",
                     url=f"https://{host}/",
                     evidence=f"CNAME chain: {chain_str}; HTTP {status}; fingerprint '{fingerprint}' {'found' if fingerprint_found else 'not found'}",
-                    confidence=0.7 if fingerprint_found else 0.5,
+                    confidence=0.8 if fingerprint_found else 0.5,
                 ))
             else:
                 # CNAME to cloud target that resolves; informational reminder.

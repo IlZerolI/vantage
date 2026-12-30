@@ -43,6 +43,9 @@ export interface ScanResult {
   crawled: Record<string, any>;
   report: Record<string, any>;
   options?: Record<string, any> | null;
+  duration_seconds?: number | null;
+  phase_timings?: Record<string, number>;
+  skipped_phases?: string[];
 }
 
 export interface ScanSummary {

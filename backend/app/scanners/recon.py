@@ -108,7 +108,7 @@ def run_recon_scan(domain: str) -> dict:
     cookies = ""
     url_used = None
 
-    with httpx.Client(timeout=15, follow_redirects=True, verify=False) as c:
+    with httpx.Client(timeout=8, follow_redirects=True, verify=False) as c:
         for base in (base_https, base_http):
             r = _fetch(c, base)
             if r is not None:
@@ -191,7 +191,7 @@ def run_recon_scan(domain: str) -> dict:
         for sel in ("default", "google", "selector1", "selector2", "k1", "mail"):
             try:
                 import dns.resolver
-                answers = dns.resolver.resolve(f"{sel}._domainkey.{domain}", "TXT", lifetime=4)
+                answers = dns.resolver.resolve(f"{sel}._domainkey.{domain}", "TXT", lifetime=2)
                 dkim_found.append(sel)
             except Exception:
                 pass
