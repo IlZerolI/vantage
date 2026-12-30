@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from .consent import check_consent
 from .scanners import dns_scan, subdomains, tls_scan, headers_scan, ports_scan, github_scan
-from .scanners import recon, webconfig, active_checks, crawler
+from .scanners import recon, webconfig, active_checks, crawler, deep_checks
 from .models import Scan
 from .schemas import ScanResult
 
@@ -53,6 +53,7 @@ def run_scan(domain: str, confirmed: bool, github_user: str = None,
     recon_res = {}
     webconfig_res = {}
     active_res = {}
+    deep_res = {}
     crawled = {}
 
     # DNS
@@ -176,6 +177,20 @@ def run_scan(domain: str, confirmed: bool, github_user: str = None,
         af = active_res.get("findings", []) if isinstance(active_res, dict) else []
         _tag(af, "Active checks")
         findings.extend(af)
+
+    # Deep checks
+    deep_res = {}
+    if "deep" in phases:
+        progress("Deep checks")
+        res, err = _safe("Deep", deep_checks.run_deep_checks, host, crawled, auth_headers)
+        if err:
+            deep_res = {"findings": [{"id": "deep-error", "title": "Deep checks failed", "severity": "low",
+                                      "category": "Deep", "detail": err, "fix": "Try again later.", "phase": "Deep checks"}]}
+        else:
+            deep_res = res or {}
+        df = deep_res.get("findings", []) if isinstance(deep_res, dict) else []
+        _tag(df, "Deep checks")
+        findings.extend(df)
 
     # GitHub
     if "github" in phases and github_user:

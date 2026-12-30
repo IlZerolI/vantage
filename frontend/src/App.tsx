@@ -10,6 +10,7 @@ const ALL_PHASES = [
   { key: "tls", label: "TLS audit" },
   { key: "webconfig", label: "Web configuration" },
   { key: "active", label: "Active web checks" },
+  { key: "deep", label: "Deep checks" },
   { key: "github", label: "GitHub exposure" },
 ];
 const PHASE_DESC: Record<string, string> = {
@@ -20,6 +21,7 @@ const PHASE_DESC: Record<string, string> = {
   "TLS audit": "checks the certificate and TLS settings",
   "Web configuration": "checks headers, cookies, CORS, files",
   "Active web checks": "probes forms for injection points",
+  "Deep checks": "probes admin paths, methods, headers and GraphQL",
   "GitHub exposure": "looks for leaked secrets in public repos",
   "Storing results": "saves the scan",
   "Queued": "waiting to start",
@@ -38,7 +40,7 @@ export default function App() {
   const [deepPort, setDeepPort] = useState(false);
   const [authCookie, setAuthCookie] = useState("");
   const [authHeader, setAuthHeader] = useState("");
-  const [phases, setPhases] = useState<string[]>(["recon", "tls", "webconfig", "active", "github"]);
+  const [phases, setPhases] = useState<string[]>(["recon", "tls", "webconfig", "active", "deep", "github"]);
   const [sevFilter, setSevFilter] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState<"severity" | "phase">("severity");
@@ -286,10 +288,19 @@ export default function App() {
             </section>
 
             <section className="panel summary-panel">
+              <h2 className="summary-title">Scan summary</h2>
               <div className="summary-row">
                 <div><b>Target:</b> {scan.domain}</div>
                 <div><b>Scanned:</b> {new Date(scan.created_at).toLocaleString()}</div>
-                <div><b>Findings:</b> {findings.length} (critical {sevCounts.critical}, high {sevCounts.high}, medium {sevCounts.medium}, low {sevCounts.low}, info {sevCounts.info})</div>
+                <div><b>Findings:</b> {findings.length}</div>
+              </div>
+              <div className="summary-sev">
+                {["critical","high","medium","low","info"].map((s) => (
+                  <span key={s} className="summary-sev-item">
+                    <i style={{ background: SEV_COLOR[s] }} />
+                    {s} {sevCounts[s]}
+                  </span>
+                ))}
               </div>
             </section>
 
@@ -378,7 +389,9 @@ export default function App() {
                   <div className="detail-row"><b>Risk:</b> {selected.risk || "Review this finding."}</div>
                   <div className="detail-row"><b>Fix:</b> {selected.fix}</div>
                   {selected.confidence !== undefined && selected.confidence !== null && <div className="detail-row"><b>Confidence:</b> {selected.confidence}</div>}
-                  {selected.evidence && <div className="detail-row"><b>Evidence:</b> {selected.evidence}</div>}
+                  <div className="detail-row">
+                    <button className="copy-fix" onClick={() => { try { navigator.clipboard.writeText(selected.fix); } catch {} }}>Copy fix</button>
+                  </div>
                 </div>
               )}
 
@@ -494,6 +507,12 @@ export default function App() {
         .export-row { display: flex; gap: 8px; margin-top: 10px; }
         .export-row button { background: #1a1f28; border: 1px solid #2a303a; color: #e6e6e6; padding: 6px 10px; border-radius: 4px; cursor: pointer; }
         .export-row button:focus { outline: 2px solid #5fd4e0; }
+        .summary-title { margin: 0 0 8px; color: #5fd4e0; font-size: 16px; }
+        .summary-sev { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: #a0a8b4; }
+        .summary-sev-item { display: inline-flex; align-items: center; gap: 4px; }
+        .summary-sev-item i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+        .copy-fix { background: #1a1f28; border: 1px solid #2a303a; color: #e6e6e6; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+        .copy-fix:focus { outline: 2px solid #5fd4e0; }
         .past-panel { grid-column: 1 / -1; }
         .past-list { list-style: none; padding: 0; margin: 0; }
         .past-list li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #232832; }

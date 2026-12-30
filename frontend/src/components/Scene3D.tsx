@@ -29,10 +29,11 @@ const PHASE_META: Record<string, { findingPhase: string; label: string }> = {
   tls: { findingPhase: "TLS audit", label: "TLS" },
   webconfig: { findingPhase: "Web configuration", label: "Web config" },
   active: { findingPhase: "Active checks", label: "Active" },
+  deep: { findingPhase: "Deep checks", label: "Deep" },
   github: { findingPhase: "Exposure", label: "Exposure" },
 };
 
-const PHASE_ORDER = ["Reconnaissance", "TLS audit", "Web configuration", "Active checks", "Exposure"];
+const PHASE_ORDER = ["Reconnaissance", "TLS audit", "Web configuration", "Active checks", "Deep checks", "Exposure"];
 
 function progressToPhase(p?: string): string | null {
   if (!p) return null;
@@ -101,6 +102,19 @@ interface Props {
   domain?: string;
 }
 
+function CameraRig({ controlsRef, layout, selectedId }: { controlsRef: any; layout: Layout; selectedId?: string | null }) {
+  useFrame(() => {
+    if (!controlsRef.current) return;
+    const node = selectedId ? layout.nodes.find((n) => n.finding.id === selectedId) : null;
+    const target = node ? node.pos : [0, 0, 0];
+    const t = controlsRef.current.target;
+    t.x += (target[0] - t.x) * 0.08;
+    t.y += (target[1] - t.y) * 0.08;
+    t.z += (target[2] - t.z) * 0.08;
+  });
+  return null;
+}
+
 export default function Scene3D({ findings, selectedId, onSelect, loading, progress, phaseKeys, domain }: Props) {
   const reducedMotion = useMemo(
     () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -109,6 +123,7 @@ export default function Scene3D({ findings, selectedId, onSelect, loading, progr
   const [userInteracted, setUserInteracted] = useState(false);
   const controlsRef = useRef<any>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [sevFilter, setSevFilter] = useState<Set<string>>(new Set());
 
   const phases = useMemo(() => {
     const keys = phaseKeys && phaseKeys.length ? phaseKeys : ["recon", "tls", "webconfig", "active", "github"];
@@ -176,13 +191,17 @@ export default function Scene3D({ findings, selectedId, onSelect, loading, progr
           finishedPhases={finishedPhases}
           reducedMotion={reducedMotion}
           domain={domain}
+          sevFilter={sevFilter}
           sphereGeo={sphereGeo}
           torusGeo={torusGeo}
         />
         )}
 
+        <CameraRig controlsRef={controlsRef} layout={layout} selectedId={selectedId} />
         <OrbitControls
           ref={controlsRef}
+          enableDamping={true}
+          dampingFactor={0.08}
           enablePan={true}
           enableZoom={true}
           enableRotate={true}
@@ -242,17 +261,30 @@ export default function Scene3D({ findings, selectedId, onSelect, loading, progr
         <div style={{ position: "absolute", bottom: 12, left: 12, background: "#161a20cc", border: "1px solid #232832", borderRadius: 8, padding: "8px 12px", fontSize: 11, color: "#e6edf3", zIndex: 4 }}>
           <div style={{ fontWeight: 600, marginBottom: 4 }}>Severity</div>
           {[
-            { color: "#ff5c5c", label: "Critical" },
-            { color: "#ff9a3c", label: "High" },
-            { color: "#f0c040", label: "Medium" },
-            { color: "#7d8a96", label: "Low" },
-            { color: "#5fd4e0", label: "Info" },
-          ].map((x) => (
-            <div key={x.label} style={{ display: "flex", alignItems: "center", gap: 6, color: "#8b949e" }}>
+            { color: "#ff5c5c", key: "critical", label: "Critical" },
+            { color: "#ff9a3c", key: "high", label: "High" },
+            { color: "#f0c040", key: "medium", label: "Medium" },
+            { color: "#7d8a96", key: "low", label: "Low" },
+            { color: "#5fd4e0", key: "info", label: "Info" },
+          ].map((x) => {
+            const on = sevFilter.size === 0 || sevFilter.has(x.key);
+            return (
+            <div key={x.label} onClick={() => {
+              setSevFilter((prev) => {
+                const next = new Set(prev);
+                if (prev.size === 0) {
+                  // activate only this
+                  return new Set([x.key]);
+                }
+                if (next.has(x.key)) next.delete(x.key); else next.add(x.key);
+                if (next.size === 5 || next.size === 0) return new Set();
+                return next;
+              });
+            }} style={{ display: "flex", alignItems: "center", gap: 6, color: on ? "#e6edf3" : "#555", cursor: "pointer", opacity: on ? 1 : 0.4 }}>
               <span style={{ width: 10, height: 10, borderRadius: "50%", background: x.color, display: "inline-block" }} />
               <span>{x.label}</span>
             </div>
-          ))}
+          );})}
           <div style={{ display: "flex", alignItems: "center", gap: 6, color: "#8b949e", marginTop: 2 }}>
             <span style={{ width: 10, height: 10, borderRadius: "50%", border: "1.5px solid #6b7280", display: "inline-block" }} />
             <span>Error</span>
@@ -274,6 +306,7 @@ interface SceneContentProps {
   finishedPhases: Set<string>;
   reducedMotion: boolean;
   domain?: string;
+  sevFilter: Set<string>;
   sphereGeo: THREE.SphereGeometry;
   torusGeo: THREE.TorusGeometry;
 }
@@ -289,6 +322,7 @@ function SceneContent({
   finishedPhases,
   reducedMotion,
   domain,
+  sevFilter,
   sphereGeo,
   torusGeo,
 }: SceneContentProps) {
@@ -358,6 +392,7 @@ function SceneContent({
       </mesh>
 
       {layout.nodes.map((n) => {
+        if (sevFilter.size > 0 && !sevFilter.has(n.finding.severity)) return null;
         const anchor = layout.phaseAnchors.find((a) => a.phase === n.phase);
         if (!anchor) return null;
         const isHover = hoveredId === n.finding.id;
@@ -378,6 +413,7 @@ function SceneContent({
       })}
 
       {layout.nodes.map((n) => {
+        if (sevFilter.size > 0 && !sevFilter.has(n.finding.severity)) return null;
         const isHover = hoveredId === n.finding.id;
         const isSel = selectedId === n.finding.id;
         const breathing = n.phase === activePhase && loading;
@@ -393,6 +429,7 @@ function SceneContent({
             sphereGeo={sphereGeo}
             breathing={breathing}
             reducedMotion={reducedMotion}
+            showLabel={layout.nodes.length <= 40 || isSel || isHover}
           />
         );
       })}
@@ -451,7 +488,7 @@ function PhaseAnchor({ anchor, active, finished, reducedMotion, sphereGeo, torus
   );
 }
 
-function Node({ finding, pos, selected, hovered, onHover, onSelect, sphereGeo, breathing, reducedMotion }: {
+function Node({ finding, pos, selected, hovered, onHover, onSelect, sphereGeo, breathing, reducedMotion, showLabel }: {
   finding: Finding;
   pos: [number, number, number];
   selected: boolean;
@@ -461,6 +498,7 @@ function Node({ finding, pos, selected, hovered, onHover, onSelect, sphereGeo, b
   sphereGeo: THREE.SphereGeometry;
   breathing: boolean;
   reducedMotion: boolean;
+  showLabel: boolean;
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
   const err = isErrorFinding(finding);
@@ -496,8 +534,9 @@ function Node({ finding, pos, selected, hovered, onHover, onSelect, sphereGeo, b
           <meshStandardMaterial color={color} emissive={color} emissiveIntensity={selected || hovered ? 0.8 : 0.25} />
         )}
       </mesh>
+      {showLabel && (
       <Html distanceFactor={12} position={[0, -size - 0.14, 0]} center>
- 
+
         <div style={{
           color: selected || hovered ? "#e6edf3" : "#8b949e",
           fontSize: 11,
@@ -513,6 +552,19 @@ function Node({ finding, pos, selected, hovered, onHover, onSelect, sphereGeo, b
           {label}{err ? " (error)" : ""}
         </div>
       </Html>
+      )}
+      {hovered && (
+        <Html distanceFactor={12} position={[0, size + 0.35, 0]} center>
+          <div style={{
+            color: "#e6edf3", fontSize: 10, pointerEvents: "none",
+            background: "rgba(11,13,16,0.9)", border: "1px solid #2a303a",
+            padding: "4px 6px", borderRadius: 4, maxWidth: 200,
+          }}>
+            <div style={{ fontWeight: 600 }}>{finding.severity.toUpperCase()}</div>
+            <div style={{ color: "#8b949e" }}>{(finding.detail || "").slice(0, 90)}</div>
+          </div>
+        </Html>
+      )}
       {(selected || hovered) && (
         <Html distanceFactor={12} position={[0, size + 0.22, 0]} center>
           <div style={{ color: "#e6edf3", fontSize: 10, whiteSpace: "nowrap", pointerEvents: "none" }}>

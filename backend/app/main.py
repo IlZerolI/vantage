@@ -198,8 +198,6 @@ def _to_markdown(data: dict) -> str:
                 lines.append(f"- Risk: {f.get('risk')}")
             if f.get("confidence") is not None:
                 lines.append(f"- Confidence: {f.get('confidence')}")
-            if f.get("evidence"):
-                lines.append(f"- Evidence: {f.get('evidence')}")
             lines.append("")
     return "\n".join(lines)
 

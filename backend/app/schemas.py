@@ -23,7 +23,7 @@ class Finding(BaseModel):
 
 class ScanOptions(BaseModel):
     deep_port_scan: bool = False
-    phases: List[str] = Field(default_factory=lambda: ["recon", "tls", "webconfig", "active", "github"])
+    phases: List[str] = Field(default_factory=lambda: ["recon", "tls", "webconfig", "active", "deep", "github"])
     github_user: Optional[str] = None
     auth_cookie: Optional[str] = None
     auth_header: Optional[str] = None
