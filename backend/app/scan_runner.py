@@ -16,6 +16,38 @@ from .schemas import ScanResult
 SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 RISK_WEIGHT = {"critical": 25, "high": 15, "medium": 8, "low": 3, "info": 1}
 
+# Timeouts for each phase, in seconds. Keep them separate so one slow phase
+# cannot hide the timing of another phase.
+DNS_TIMEOUT = 45
+SUBDOMAIN_TIMEOUT = 45
+RECON_TIMEOUT = 30
+TLS_TIMEOUT = 20
+HEADERS_TIMEOUT = 20
+WEBCONFIG_TIMEOUT = 30
+ACTIVE_TIMEOUT = 45
+DEEP_TIMEOUT = 60
+TAKEOVER_TIMEOUT = 45
+GITHUB_TIMEOUT = 30
+PORT_TIMEOUT = 90
+PORT_TIMEOUT_DEEP = 180
+
+PHASE_TIMEOUTS = {
+    "dns": DNS_TIMEOUT,
+    "subdomains": SUBDOMAIN_TIMEOUT,
+    "recon": RECON_TIMEOUT,
+    "tls": TLS_TIMEOUT,
+    "webconfig": WEBCONFIG_TIMEOUT,
+    "active": ACTIVE_TIMEOUT,
+    "deep": DEEP_TIMEOUT,
+    "takeover": TAKEOVER_TIMEOUT,
+    "github": GITHUB_TIMEOUT,
+}
+
+DNS_PHASE_TIMEOUT = DNS_TIMEOUT
+RECON_PHASE_TIMEOUT = RECON_TIMEOUT
+WEBCONFIG_PHASE_TIMEOUT = WEBCONFIG_TIMEOUT
+
+
 
 def _safe(label: str, fn, *args, **kwargs):
     try:
@@ -24,10 +56,18 @@ def _safe(label: str, fn, *args, **kwargs):
         return None, f"{label} check failed: {e}"
 
 
-def _tag(findings, phase):
+def _tag(findings, phase, phase_key=None):
     for f in findings or []:
         f.setdefault("phase", phase)
+        if phase_key:
+            f.setdefault("phase_key", phase_key)
     return findings
+
+
+def _skip(skipped, label):
+    if label not in skipped:
+        skipped.append(label)
+    return skipped
 
 
 def _run_phase(label, fn, timeout, *args, **kwargs):
@@ -88,36 +128,36 @@ def run_scan(domain: str, confirmed: bool, github_user: str = None,
 
     # DNS
     progress("DNS and subdomains")
-    res, err, timed_out, elapsed = _run_phase("DNS", dns_scan.run_dns_scan, 45, host)
+    res, err, timed_out, elapsed = _run_phase("DNS", dns_scan.run_dns_scan, DNS_TIMEOUT, host)
     timings["DNS and subdomains"] = elapsed
     if err:
         dns = {"findings": [{"id": "dns-error", "title": "DNS check failed", "severity": "medium",
                              "category": "DNS", "detail": err, "fix": "Try again later.", "phase": "Reconnaissance"}]}
+        _skip(skipped, "DNS and subdomains")
         if timed_out:
-            skipped.append("DNS and subdomains")
             dns["findings"][0]["id"] = "dns-timeout"
             dns["findings"][0]["title"] = "DNS check skipped (timeout)"
     else:
         dns = res or {}
     dns_findings = dns.get("findings", []) if isinstance(dns, dict) else []
-    _tag(dns_findings, "Reconnaissance")
+    _tag(dns_findings, "Reconnaissance", "dns")
     findings.extend(dns_findings)
 
     # Subdomains
-    res, err, timed_out, elapsed = _run_phase("Subdomains", subdomains.run_subdomain_scan, 45, host)
+    res, err, timed_out, elapsed = _run_phase("Subdomains", subdomains.run_subdomain_scan, SUBDOMAIN_TIMEOUT, host)
     timings["Subdomains"] = elapsed
     if err:
         subs = {"subdomains": [], "findings": [{"id": "subdomains-error", "title": "Subdomain check failed",
                                                 "severity": "low", "category": "Subdomains", "detail": err,
                                                 "fix": "Try again later.", "phase": "Reconnaissance"}]}
+        _skip(skipped, "Subdomains")
         if timed_out:
-            skipped.append("Subdomains")
             subs["findings"][0]["id"] = "subdomains-timeout"
             subs["findings"][0]["title"] = "Subdomain check skipped (timeout)"
     else:
         subs = res or subs
     sub_findings = subs.get("findings", []) if isinstance(subs, dict) else []
-    _tag(sub_findings, "Reconnaissance")
+    _tag(sub_findings, "Reconnaissance", "subdomains")
     findings.extend(sub_findings)
 
     # IP for ports
@@ -142,166 +182,167 @@ def run_scan(domain: str, confirmed: bool, github_user: str = None,
         crawled = crawler.crawl(host, auth_headers=auth_headers)
     except Exception as e:
         crawled = {"error": str(e), "pages": [], "urls": [], "forms": [], "param_names": []}
+        _skip(skipped, "Crawling")
     timings["Crawling"] = round(time.monotonic() - crawl_start, 2)
 
     # Recon phase (tech, robots, sitemap, paths)
     if "recon" in phases:
         progress("Recon and fingerprinting")
-        res, err, timed_out, elapsed = _run_phase("Recon", recon.run_recon_scan, 30, host)
+        res, err, timed_out, elapsed = _run_phase("Recon", recon.run_recon_scan, RECON_TIMEOUT, host)
         timings["Recon and fingerprinting"] = elapsed
         if err:
             recon_res = {"findings": [{"id": "recon-error", "title": "Recon check failed", "severity": "low",
                                        "category": "Recon", "detail": err, "fix": "Try again later.", "phase": "Reconnaissance"}]}
+            _skip(skipped, "Recon and fingerprinting")
             if timed_out:
-                skipped.append("Recon and fingerprinting")
                 recon_res["findings"][0]["id"] = "recon-timeout"
                 recon_res["findings"][0]["title"] = "Recon check skipped (timeout)"
         else:
             recon_res = res or {}
         rf = recon_res.get("findings", []) if isinstance(recon_res, dict) else []
-        _tag(rf, "Reconnaissance")
+        _tag(rf, "Reconnaissance", "recon")
         findings.extend(rf)
 
     # Ports
     progress("Port scan")
-    port_timeout = 180 if deep_port else 90
+    port_timeout = PORT_TIMEOUT_DEEP if deep_port else PORT_TIMEOUT
     res, err, timed_out, elapsed = _run_phase("Ports", ports_scan.run_ports_scan, port_timeout, host, ip, deep_port, None)
     timings["Port scan"] = elapsed
     if err:
         ports = {"ports": [], "findings": [{"id": "ports-error", "title": "Port check failed",
                                             "severity": "low", "category": "Ports", "detail": err,
                                             "fix": "Try again later.", "phase": "Reconnaissance"}]}
+        _skip(skipped, "Port scan")
         if timed_out:
-            skipped.append("Port scan")
             ports["findings"][0]["id"] = "ports-timeout"
             ports["findings"][0]["title"] = "Port scan skipped (timeout)"
     else:
         ports = res or ports
     pf = ports.get("findings", []) if isinstance(ports, dict) else []
-    _tag(pf, "Reconnaissance")
+    _tag(pf, "Reconnaissance", "ports")
     findings.extend(pf)
 
     # TLS
     if "tls" in phases:
         progress("TLS audit")
-        res, err, timed_out, elapsed = _run_phase("TLS", tls_scan.run_tls_scan, 20, host)
+        res, err, timed_out, elapsed = _run_phase("TLS", tls_scan.run_tls_scan, TLS_TIMEOUT, host)
         timings["TLS audit"] = elapsed
         if err:
             tls = {"findings": [{"id": "tls-error", "title": "TLS check failed", "severity": "medium",
                                  "category": "TLS", "detail": err, "fix": "Try again later.", "phase": "TLS audit"}]}
+            _skip(skipped, "TLS audit")
             if timed_out:
-                skipped.append("TLS audit")
                 tls["findings"][0]["id"] = "tls-timeout"
                 tls["findings"][0]["title"] = "TLS check skipped (timeout)"
         else:
             tls = res or {}
         tf = tls.get("findings", []) if isinstance(tls, dict) else []
-        _tag(tf, "TLS audit")
+        _tag(tf, "TLS audit", "tls")
         findings.extend(tf)
 
     # Headers (basic)
     progress("Web configuration")
-    res, err, timed_out, elapsed = _run_phase("Headers", headers_scan.run_headers_scan, 20, host)
+    res, err, timed_out, elapsed = _run_phase("Headers", headers_scan.run_headers_scan, HEADERS_TIMEOUT, host)
     timings["Web configuration"] = elapsed
     if err:
         headers = {"findings": [{"id": "headers-error", "title": "Headers check failed", "severity": "medium",
                                  "category": "Headers", "detail": err, "fix": "Try again later.", "phase": "Web configuration"}]}
+        _skip(skipped, "Web configuration")
         if timed_out:
-            skipped.append("Web configuration")
             headers["findings"][0]["id"] = "headers-timeout"
             headers["findings"][0]["title"] = "Headers check skipped (timeout)"
     else:
         headers = res or {}
     hf = headers.get("findings", []) if isinstance(headers, dict) else []
-    _tag(hf, "Web configuration")
+    _tag(hf, "Web configuration", "webconfig")
     findings.extend(hf)
 
     # WebConfig
     if "webconfig" in phases:
-        res, err, timed_out, elapsed = _run_phase("WebConfig", webconfig.run_webconfig_scan, 30, host)
+        res, err, timed_out, elapsed = _run_phase("WebConfig", webconfig.run_webconfig_scan, WEBCONFIG_TIMEOUT, host)
         timings["Web configuration"] = timings.get("Web configuration", 0) + elapsed
         if err:
             webconfig_res = {"findings": [{"id": "webconfig-error", "title": "Web config check failed", "severity": "low",
                                            "category": "WebConfig", "detail": err, "fix": "Try again later.", "phase": "Web configuration"}]}
+            _skip(skipped, "Web configuration")
             if timed_out:
-                skipped.append("Web configuration")
                 webconfig_res["findings"][0]["id"] = "webconfig-timeout"
                 webconfig_res["findings"][0]["title"] = "Web config check skipped (timeout)"
         else:
             webconfig_res = res or {}
         wf = webconfig_res.get("findings", []) if isinstance(webconfig_res, dict) else []
-        _tag(wf, "Web configuration")
+        _tag(wf, "Web configuration", "webconfig")
         findings.extend(wf)
 
     # Active checks
     if "active" in phases:
         progress("Active web checks")
-        res, err, timed_out, elapsed = _run_phase("Active", active_checks.run_active_checks, 45, host, crawled, auth_headers)
+        res, err, timed_out, elapsed = _run_phase("Active", active_checks.run_active_checks, ACTIVE_TIMEOUT, host, crawled, auth_headers)
         timings["Active web checks"] = elapsed
         if err:
             active_res = {"findings": [{"id": "active-error", "title": "Active checks failed", "severity": "low",
                                         "category": "Active", "detail": err, "fix": "Try again later.", "phase": "Active checks"}]}
+            _skip(skipped, "Active web checks")
             if timed_out:
-                skipped.append("Active web checks")
                 active_res["findings"][0]["id"] = "active-timeout"
                 active_res["findings"][0]["title"] = "Active checks skipped (timeout)"
         else:
             active_res = res or {}
         af = active_res.get("findings", []) if isinstance(active_res, dict) else []
-        _tag(af, "Active checks")
+        _tag(af, "Active checks", "active")
         findings.extend(af)
 
     # Deep checks
     deep_res = {}
     if "deep" in phases:
         progress("Deep checks")
-        res, err, timed_out, elapsed = _run_phase("Deep", deep_checks.run_deep_checks, 60, host, crawled, auth_headers)
+        res, err, timed_out, elapsed = _run_phase("Deep", deep_checks.run_deep_checks, DEEP_TIMEOUT, host, crawled, auth_headers)
         timings["Deep checks"] = elapsed
         if err:
             deep_res = {"findings": [{"id": "deep-error", "title": "Deep checks failed", "severity": "low",
                                       "category": "Deep", "detail": err, "fix": "Try again later.", "phase": "Deep checks"}]}
+            _skip(skipped, "Deep checks")
             if timed_out:
-                skipped.append("Deep checks")
                 deep_res["findings"][0]["id"] = "deep-timeout"
                 deep_res["findings"][0]["title"] = "Deep checks skipped (timeout)"
         else:
             deep_res = res or {}
         df = deep_res.get("findings", []) if isinstance(deep_res, dict) else []
-        _tag(df, "Deep checks")
+        _tag(df, "Deep checks", "deep")
         findings.extend(df)
 
     # Subdomain takeover checks
     takeover_res = {}
     if "takeover" in phases:
         progress("Subdomain takeover checks")
-        res, err, timed_out, elapsed = _run_phase("Takeover", takeover.run_takeover_scan, 45, host, crawled,
+        res, err, timed_out, elapsed = _run_phase("Takeover", takeover.run_takeover_scan, TAKEOVER_TIMEOUT, host, crawled,
                                                  subs.get("subdomains", []) if isinstance(subs, dict) else [], auth_headers)
         timings["Subdomain takeover"] = elapsed
         if err:
             takeover_res = {"findings": [{"id": "takeover-error", "title": "Takeover check failed", "severity": "low",
                                           "category": "Subdomain takeover", "detail": err, "fix": "Try again later.", "phase": "Subdomain takeover"}]}
+            _skip(skipped, "Subdomain takeover")
             if timed_out:
-                skipped.append("Subdomain takeover")
                 takeover_res["findings"][0]["id"] = "takeover-timeout"
                 takeover_res["findings"][0]["title"] = "Takeover check skipped (timeout)"
         else:
             takeover_res = res or {}
         tf = takeover_res.get("findings", []) if isinstance(takeover_res, dict) else []
-        _tag(tf, "Subdomain takeover")
+        _tag(tf, "Subdomain takeover", "takeover")
         findings.extend(tf)
 
     # GitHub
     if "github" in phases and github_user:
         progress("GitHub exposure")
-        res, err, timed_out, elapsed = _run_phase("GitHub", github_scan.run_github_scan, 30, github_user.strip(),
+        res, err, timed_out, elapsed = _run_phase("GitHub", github_scan.run_github_scan, GITHUB_TIMEOUT, github_user.strip(),
                                                  opts.get("github_token", "") or "")
         timings["Exposure"] = elapsed
         if err:
             github = {"username": github_user, "repos": [], "exposed_files": [],
                       "findings": [{"id": "github-error", "title": "GitHub check failed", "severity": "low",
                                     "category": "GitHub", "detail": err, "fix": "Try again later.", "phase": "Exposure"}]}
+            _skip(skipped, "Exposure")
             if timed_out:
-                skipped.append("Exposure")
                 github["findings"][0]["id"] = "github-timeout"
                 github["findings"][0]["title"] = "GitHub check skipped (timeout)"
         else:
@@ -309,7 +350,7 @@ def run_scan(domain: str, confirmed: bool, github_user: str = None,
     else:
         github = {"username": github_user, "repos": [], "exposed_files": [], "findings": []}
     gf = github.get("findings", []) if isinstance(github, dict) else []
-    _tag(gf, "Exposure")
+    _tag(gf, "Exposure", "github")
     findings.extend(gf)
 
     # Enrich findings with risk explanation, confidence and error flag.

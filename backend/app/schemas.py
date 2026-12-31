@@ -13,6 +13,7 @@ class Finding(BaseModel):
     fix: str
     evidence: Optional[str] = None
     phase: Optional[str] = None
+    phase_key: Optional[str] = None
     owasp: Optional[str] = None
     url: Optional[str] = None
     parameter: Optional[str] = None

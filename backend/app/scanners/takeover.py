@@ -31,7 +31,7 @@ CLOUD_TARGETS = [
     ("shopify.com", "Sorry, this shop is currently unavailable", "Shopify"),
     ("myshopify.com", "Sorry, this shop is currently unavailable", "Shopify"),
     ("tumblr.com", "There's nothing here", "Tumblr"),
-    ("ghost.io", "Site not found", "Ghost"),
+    ("ghost.io", "Site unavailable", "Ghost"),
     ("ghost.org", "Site not found", "Ghost Pro"),
     ("wordpress.com", "Do you want to register", "WordPress.com"),
     ("pantheonsite.io", "404 error unknown site", "Pantheon"),
@@ -46,6 +46,32 @@ CLOUD_TARGETS = [
     ("tilda.ws", "Please renew your subscription", "Tilda"),
     ("readme.io", "Project not found", "ReadMe"),
     ("statuspage.io", "You are being redirected", "Statuspage"),
+    ("elasticbeanstalk.com", "NXDOMAIN", "AWS Elastic Beanstalk"),
+    ("agilecrm.com", "Sorry, this page is no longer available.", "Agile CRM"),
+    ("airee.ru", "Ошибка 402. Сервис Айри.рф не оплачен", "Airee.ru"),
+    ("animaapp.io", "The page you were looking for does not exist.", "Anima"),
+    ("furyns.com", "404: This page could not be found.", "Gemfury"),
+    ("hatenablog.com", "404 Blog is not found", "Hatena Blog"),
+    ("helprace.com", "HTTP_STATUS=301", "Helprace"),
+    ("youtrack.cloud", "is not a registered InCloud YouTrack", "JetBrains YouTrack"),
+    ("launchrock.com", "HTTP_STATUS=500", "LaunchRock"),
+    ("s.strikinglydns.com", "PAGE NOT FOUND.", "Strikingly"),
+    ("surveysparrow.com", "Account not found.", "SurveySparrow"),
+    ("read.uberflip.com", "The URL you've accessed does not provide a hub.", "Uberflip"),
+    ("stats.uptimerobot.com", "page not found", "UptimeRobot"),
+    ("worksites.net", "Hello! Sorry, but the website you’re looking for doesn't exist.", "Worksites"),
+    ("trydiscourse.com", "NXDOMAIN", "Discourse"),
+    ("cloudapp.azure.com", "NXDOMAIN", "Microsoft Azure"),
+    ("azure-api.net", "NXDOMAIN", "Microsoft Azure API"),
+    ("azurehdinsight.net", "NXDOMAIN", "Microsoft Azure HDInsight"),
+    ("azurecontainer.io", "NXDOMAIN", "Microsoft Azure Container"),
+    ("database.windows.net", "NXDOMAIN", "Microsoft Azure SQL"),
+    ("azuredatalakestore.net", "NXDOMAIN", "Microsoft Azure Data Lake"),
+    ("search.windows.net", "NXDOMAIN", "Microsoft Azure Search"),
+    ("azurecr.io", "NXDOMAIN", "Microsoft Azure Container Registry"),
+    ("redis.cache.windows.net", "NXDOMAIN", "Microsoft Azure Redis"),
+    ("servicebus.windows.net", "NXDOMAIN", "Microsoft Azure Service Bus"),
+    ("visualstudio.com", "NXDOMAIN", "Microsoft Visual Studio"),
 ]
 
 
@@ -153,7 +179,14 @@ def run_takeover_scan(domain, crawled=None, subdomains=None, auth_headers=None):
                 except Exception:
                     continue
                 sleep(0.05)
-            fingerprint_found = bool(fingerprint) and fingerprint.lower() in (body or "").lower()
+            if fingerprint.startswith("HTTP_STATUS="):
+                try:
+                    wanted_status = int(fingerprint.split("=", 1)[1])
+                except ValueError:
+                    wanted_status = None
+                fingerprint_found = wanted_status is not None and status == wanted_status
+            else:
+                fingerprint_found = bool(fingerprint) and fingerprint.lower() in (body or "").lower()
             dangling = (not final_resolves) or fingerprint_found or (status is not None and status >= 400 and len((body or "").strip()) < 200)
             if dangling:
                 sev = "high"

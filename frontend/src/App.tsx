@@ -6,6 +6,7 @@ import type { Finding, ScanResult, ScanSummary } from "./types";
 const SEV_ORDER: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
 const SEV_COLOR: Record<string, string> = { critical: "#ff5c5c", high: "#ff9a3c", medium: "#f0c040", low: "#7d8a96", info: "#5fd4e0" };
 const ALL_PHASES = [
+  { key: "dns", label: "DNS and subdomains" },
   { key: "recon", label: "Recon and fingerprinting" },
   { key: "tls", label: "TLS audit" },
   { key: "webconfig", label: "Web configuration" },
