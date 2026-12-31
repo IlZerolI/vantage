@@ -1,6 +1,7 @@
 """DNS record checks (A, MX, TXT, NS, SPF, DMARC), AXFR, SPF/DMARC explain."""
 
 import dns.resolver
+import time
 import dns.query
 import dns.zone
 import socket
@@ -14,12 +15,41 @@ TAKEOVER_FINGERPRINTS = {
 }
 
 
-def _query(domain: str, rtype: str):
-    try:
-        answers = dns.resolver.resolve(domain, rtype, lifetime=4)
-        return [str(r) for r in answers]
-    except Exception:
+def _make_resolver(per_query_timeout: float = 2.0):
+    resolver = dns.resolver.Resolver()
+    resolver.timeout = per_query_timeout
+    resolver.lifetime = per_query_timeout
+    return resolver
+
+
+_ACTIVE_RESOLVER = None
+_ACTIVE_PER_QUERY_TIMEOUT = 2.0
+_ACTIVE_DEADLINE = None
+
+
+def _query(domain: str, rtype: str, resolver=None, per_query_timeout=None, deadline=None):
+    global _ACTIVE_RESOLVER, _ACTIVE_PER_QUERY_TIMEOUT, _ACTIVE_DEADLINE
+    if resolver is None:
+        resolver = _ACTIVE_RESOLVER
+    if per_query_timeout is None:
+        per_query_timeout = _ACTIVE_PER_QUERY_TIMEOUT
+    if deadline is None:
+        deadline = _ACTIVE_DEADLINE
+    if deadline is not None and time.monotonic() >= deadline:
         return []
+    try:
+        if resolver is None:
+            resolver = _make_resolver(per_query_timeout)
+        answers = resolver.resolve(domain, rtype)
+        return [str(a) for a in answers]
+    except Exception:
+        try:
+            if deadline is not None and time.monotonic() >= deadline:
+                return []
+            answers = dns.resolver.resolve(domain, rtype, lifetime=per_query_timeout)
+            return [str(a) for a in answers]
+        except Exception:
+            return []
 
 
 def _parse_spf(record: str) -> str:
@@ -52,9 +82,11 @@ def _parse_dmarc(record: str) -> str:
     return " ".join(parts) if parts else "DMARC record present."
 
 
-def _axfr_attempt(domain: str, ns_list: list) -> list:
+def _axfr_attempt(domain: str, ns_list: list, deadline=None) -> list:
     results = []
     for ns in ns_list:
+        if deadline is not None and time.monotonic() >= deadline:
+            break
         ns_host = ns.rstrip(".")
         try:
             # Resolve NS to IP.
@@ -70,7 +102,16 @@ def _axfr_attempt(domain: str, ns_list: list) -> list:
     return results
 
 
-def run_dns_scan(domain: str) -> dict:
+def run_dns_scan(domain: str, resolver=None, per_query_timeout: float = 2.0,
+                total_budget: float = 12.0) -> dict:
+    if resolver is None:
+        resolver = _make_resolver(per_query_timeout)
+    start = time.monotonic()
+    deadline = start + total_budget
+    global _ACTIVE_RESOLVER, _ACTIVE_PER_QUERY_TIMEOUT, _ACTIVE_DEADLINE
+    _ACTIVE_RESOLVER = resolver
+    _ACTIVE_PER_QUERY_TIMEOUT = per_query_timeout
+    _ACTIVE_DEADLINE = deadline
     result = {
         "A": _query(domain, "A"),
         "MX": _query(domain, "MX"),

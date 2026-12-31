@@ -47,6 +47,16 @@ Active (safe, bounded):
 
 Optional: public GitHub secret exposure.
 
+## Demo
+
+A scan of a domain you own shows:
+
+- A 3D map of findings, each node colored by severity (critical, high, medium, low, info).
+- A list of findings with title, detail, evidence, confidence and a plain fix.
+- Phase timings and any phases that were skipped, with reasons.
+- DNS, subdomain, TLS, header, port, recon, web config, active, deep, takeover and GitHub results.
+- A risk score and counts by severity.
+
 ## Start
 
 Backend (terminal 1):

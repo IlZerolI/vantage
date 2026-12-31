@@ -8,6 +8,7 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from .consent import check_consent
+from . import scan_timeouts
 from .scanners import dns_scan, subdomains, tls_scan, headers_scan, ports_scan, github_scan
 from .scanners import recon, webconfig, active_checks, crawler, deep_checks, takeover
 from .models import Scan
@@ -70,8 +71,7 @@ def _skip(skipped, label):
     return skipped
 
 
-def _run_phase(label, fn, timeout, *args, **kwargs):
-    """Run a phase in a worker thread with a hard timeout."""
+def _run_once(label, fn, timeout, *args, **kwargs):
     box = {}
 
     def worker():
@@ -90,6 +90,25 @@ def _run_phase(label, fn, timeout, *args, **kwargs):
     if "error" in box:
         return None, f"{label} check failed: {box['error']}", False, elapsed
     return box.get("result"), None, False, elapsed
+
+
+def _run_phase(label, fn, timeout, *args, retry=True, retry_timeout=None, **kwargs):
+    """Run a phase with a hard timeout and one retry on timeout."""
+    result, err, timed_out, elapsed = _run_once(label, fn, timeout, *args, **kwargs)
+    attempts = [elapsed]
+    if timed_out and retry:
+        if retry_timeout is None:
+            retry_timeout = min(max(timeout * 2, timeout + 1), 300)
+        if retry_timeout <= timeout:
+            retry_timeout = timeout + 1
+        r2, err2, timed_out2, elapsed2 = _run_once(label, fn, retry_timeout, *args, **kwargs)
+        attempts.append(elapsed2)
+        if timed_out2:
+            return None, f"{label} timed out after {retry_timeout}s and was skipped.", True, attempts
+        if err2:
+            return None, err2, False, attempts
+        return r2, None, False, attempts
+    return result, err, timed_out, elapsed
 
 
 def run_scan(domain: str, confirmed: bool, github_user: str = None,
@@ -126,9 +145,13 @@ def run_scan(domain: str, confirmed: bool, github_user: str = None,
     timings = {}
     skipped = []
 
+    probe_seconds = scan_timeouts.probe_host(host)
+    def _adaptive(base):
+        return scan_timeouts.adaptive_timeout(probe_seconds, base, max(base * 2, base + 10))
+
     # DNS
     progress("DNS and subdomains")
-    res, err, timed_out, elapsed = _run_phase("DNS", dns_scan.run_dns_scan, DNS_TIMEOUT, host)
+    res, err, timed_out, elapsed = _run_phase("DNS", dns_scan.run_dns_scan, _adaptive(DNS_TIMEOUT), host)
     timings["DNS and subdomains"] = elapsed
     if err:
         dns = {"findings": [{"id": "dns-error", "title": "DNS check failed", "severity": "medium",
@@ -144,7 +167,7 @@ def run_scan(domain: str, confirmed: bool, github_user: str = None,
     findings.extend(dns_findings)
 
     # Subdomains
-    res, err, timed_out, elapsed = _run_phase("Subdomains", subdomains.run_subdomain_scan, SUBDOMAIN_TIMEOUT, host)
+    res, err, timed_out, elapsed = _run_phase("Subdomains", subdomains.run_subdomain_scan, _adaptive(SUBDOMAIN_TIMEOUT), host)
     timings["Subdomains"] = elapsed
     if err:
         subs = {"subdomains": [], "findings": [{"id": "subdomains-error", "title": "Subdomain check failed",
@@ -188,7 +211,7 @@ def run_scan(domain: str, confirmed: bool, github_user: str = None,
     # Recon phase (tech, robots, sitemap, paths)
     if "recon" in phases:
         progress("Recon and fingerprinting")
-        res, err, timed_out, elapsed = _run_phase("Recon", recon.run_recon_scan, RECON_TIMEOUT, host)
+        res, err, timed_out, elapsed = _run_phase("Recon", recon.run_recon_scan, _adaptive(RECON_TIMEOUT), host)
         timings["Recon and fingerprinting"] = elapsed
         if err:
             recon_res = {"findings": [{"id": "recon-error", "title": "Recon check failed", "severity": "low",
@@ -206,7 +229,7 @@ def run_scan(domain: str, confirmed: bool, github_user: str = None,
     # Ports
     progress("Port scan")
     port_timeout = PORT_TIMEOUT_DEEP if deep_port else PORT_TIMEOUT
-    res, err, timed_out, elapsed = _run_phase("Ports", ports_scan.run_ports_scan, port_timeout, host, ip, deep_port, None)
+    res, err, timed_out, elapsed = _run_phase("Ports", ports_scan.run_ports_scan, _adaptive(port_timeout), host, ip, deep_port, None)
     timings["Port scan"] = elapsed
     if err:
         ports = {"ports": [], "findings": [{"id": "ports-error", "title": "Port check failed",
@@ -225,7 +248,7 @@ def run_scan(domain: str, confirmed: bool, github_user: str = None,
     # TLS
     if "tls" in phases:
         progress("TLS audit")
-        res, err, timed_out, elapsed = _run_phase("TLS", tls_scan.run_tls_scan, TLS_TIMEOUT, host)
+        res, err, timed_out, elapsed = _run_phase("TLS", tls_scan.run_tls_scan, _adaptive(TLS_TIMEOUT), host)
         timings["TLS audit"] = elapsed
         if err:
             tls = {"findings": [{"id": "tls-error", "title": "TLS check failed", "severity": "medium",
@@ -242,7 +265,7 @@ def run_scan(domain: str, confirmed: bool, github_user: str = None,
 
     # Headers (basic)
     progress("Web configuration")
-    res, err, timed_out, elapsed = _run_phase("Headers", headers_scan.run_headers_scan, HEADERS_TIMEOUT, host)
+    res, err, timed_out, elapsed = _run_phase("Headers", headers_scan.run_headers_scan, _adaptive(HEADERS_TIMEOUT), host)
     timings["Web configuration"] = elapsed
     if err:
         headers = {"findings": [{"id": "headers-error", "title": "Headers check failed", "severity": "medium",
@@ -259,7 +282,7 @@ def run_scan(domain: str, confirmed: bool, github_user: str = None,
 
     # WebConfig
     if "webconfig" in phases:
-        res, err, timed_out, elapsed = _run_phase("WebConfig", webconfig.run_webconfig_scan, WEBCONFIG_TIMEOUT, host)
+        res, err, timed_out, elapsed = _run_phase("WebConfig", webconfig.run_webconfig_scan, _adaptive(WEBCONFIG_TIMEOUT), host)
         timings["Web configuration"] = timings.get("Web configuration", 0) + elapsed
         if err:
             webconfig_res = {"findings": [{"id": "webconfig-error", "title": "Web config check failed", "severity": "low",
@@ -277,7 +300,7 @@ def run_scan(domain: str, confirmed: bool, github_user: str = None,
     # Active checks
     if "active" in phases:
         progress("Active web checks")
-        res, err, timed_out, elapsed = _run_phase("Active", active_checks.run_active_checks, ACTIVE_TIMEOUT, host, crawled, auth_headers)
+        res, err, timed_out, elapsed = _run_phase("Active", active_checks.run_active_checks, _adaptive(ACTIVE_TIMEOUT), host, crawled, auth_headers)
         timings["Active web checks"] = elapsed
         if err:
             active_res = {"findings": [{"id": "active-error", "title": "Active checks failed", "severity": "low",
@@ -296,7 +319,7 @@ def run_scan(domain: str, confirmed: bool, github_user: str = None,
     deep_res = {}
     if "deep" in phases:
         progress("Deep checks")
-        res, err, timed_out, elapsed = _run_phase("Deep", deep_checks.run_deep_checks, DEEP_TIMEOUT, host, crawled, auth_headers)
+        res, err, timed_out, elapsed = _run_phase("Deep", deep_checks.run_deep_checks, _adaptive(DEEP_TIMEOUT), host, crawled, auth_headers)
         timings["Deep checks"] = elapsed
         if err:
             deep_res = {"findings": [{"id": "deep-error", "title": "Deep checks failed", "severity": "low",
@@ -315,7 +338,7 @@ def run_scan(domain: str, confirmed: bool, github_user: str = None,
     takeover_res = {}
     if "takeover" in phases:
         progress("Subdomain takeover checks")
-        res, err, timed_out, elapsed = _run_phase("Takeover", takeover.run_takeover_scan, TAKEOVER_TIMEOUT, host, crawled,
+        res, err, timed_out, elapsed = _run_phase("Takeover", takeover.run_takeover_scan, _adaptive(TAKEOVER_TIMEOUT), host, crawled,
                                                  subs.get("subdomains", []) if isinstance(subs, dict) else [], auth_headers)
         timings["Subdomain takeover"] = elapsed
         if err:
@@ -334,7 +357,7 @@ def run_scan(domain: str, confirmed: bool, github_user: str = None,
     # GitHub
     if "github" in phases and github_user:
         progress("GitHub exposure")
-        res, err, timed_out, elapsed = _run_phase("GitHub", github_scan.run_github_scan, GITHUB_TIMEOUT, github_user.strip(),
+        res, err, timed_out, elapsed = _run_phase("GitHub", github_scan.run_github_scan, _adaptive(GITHUB_TIMEOUT), github_user.strip(),
                                                  opts.get("github_token", "") or "")
         timings["Exposure"] = elapsed
         if err:
