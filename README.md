@@ -83,6 +83,42 @@ Optional: set GITHUB_TOKEN in backend/.env for higher GitHub rate limits.
     cd frontend
     npm run build
 
+
+## Scope file format
+
+Each engagement uses one JSON scope file:
+
+    {
+      "target_hosts": ["example.com"],
+      "allowed_ports": [80, 443],
+      "allowed_checks": ["headers", "tls"],
+      "confirmation": "I own example.com",
+      "expires_at": "2027-01-01T00:00:00Z",
+      "intrusive_checks": false,
+      "confirmed_ownership": false
+    }
+
+The runner refuses to start if the file is missing or expired. Targets outside the list are refused. Private or link-local addresses are refused unless listed. Destructive checks are always refused.
+
+## Safety limits
+
+- No exploitation, no payloads, no brute force, no credential stuffing, no data modification.
+- Every check declares whether it is passive, active or intrusive.
+- Intrusive checks are off by default. They run only if the scope file lists them and the operator confirmed ownership.
+- Rate limits apply per host and per check class, with a global concurrency cap.
+- Every probe is logged with target, check id, time and result.
+
+## Real scan result
+
+No allowed target is listed in this repo or a local config. No scan was run.
+
+## Limits that remain
+
+- TLS protocol and cipher checks use recorded handshake data; live probing is not fully wired.
+- Rate limits are process-local and reset on restart.
+- Pause and resume in the UI is not wired to the backend yet.
+- The frontend 3D map still shows all findings; filters are basic.
+
 ## Consent rule
 
 Scans run only for domains you add and confirm you own or have permission to test. Private and internal addresses (localhost, 127.x, 10.x, 172.16-31.x, 192.168.x, link-local, metadata IPs) are rejected. Hostnames that resolve to private IPs are also rejected.
